@@ -1,0 +1,17 @@
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.user
+*.tmp
+__pycache__/
+SourceData/
+.env
+*.pem
+*.key

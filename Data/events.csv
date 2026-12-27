@@ -1,0 +1,37 @@
+id,wilaya,type,name_en,name_ar,reward,stock_class,status
+BR01,10,sprint,Neighborhood Sprint,سباق الحومة,500,1,source_ready
+BR02,10,circuit,Workshop Circuit,حلبة الورشات,600,1,planned
+BR03,10,hillclimb,Tikjda Hill Climb,صعود تيكجدة,800,0,planned
+BR04,10,timetrial,Tilesdit Time Trial,سباق الوقت تيلسديت,700,0,planned
+BR05,10,rally,Gravel Rally,رالي الحصى,700,0,planned
+BR06,10,drift,Closed-Course Drift,تحدي الدريفت,650,0,planned
+BR07,10,duel,Night Duel,مبارزة الليل,750,0,planned
+BR08,10,timetrial,Beat the Sunrise,سبق الشروق,1000,1,rules_only
+NA01,16,sprint,Algiers Bay Sprint,,900,0,planned
+NA02,42,endurance,Tipaza Coast Endurance,,900,0,planned
+NA03,31,circuit,Oran Corniche Circuit,,900,0,planned
+NA04,06,timetrial,Bejaia Lighthouse Sunrise,,900,0,planned
+NA05,18,sprint,Jijel Coast Sprint,,900,0,planned
+NA06,21,duel,Skikda Night Duel,,900,0,planned
+NA07,23,circuit,Annaba Harbour Circuit,,900,0,planned
+NA08,36,rally,El Tarf Wetland Rally,,900,0,planned
+NA09,25,hillclimb,Constantine Bridges Climb,,900,0,planned
+NA10,15,hillclimb,Tizi Ouzou Ridge Climb,,900,0,planned
+NA11,09,hillclimb,Chrea Hill Climb,,900,0,planned
+NA12,13,drift,Tlemcen Plateau Drift,,900,0,planned
+NA13,05,rally,Aures Gravel Rally,,900,0,planned
+NA14,40,hillclimb,Chelia Climb,,900,0,planned
+NA15,19,drag,Setif Plateau Drag,,900,0,planned
+NA16,34,sprint,Bordj Plain Sprint,,900,0,planned
+NA17,17,endurance,Djelfa Steppe Endurance,,900,0,planned
+NA18,28,rally,Hodna Rally,,900,0,planned
+NA19,68,timetrial,Bou Saada Oasis Trial,,900,0,planned
+NA20,07,drift,Biskra Palm Drift,,900,0,planned
+NA21,47,circuit,M'Zab Valley Circuit,,900,0,planned
+NA22,39,rally,El Oued Dune Rally,,900,0,planned
+NA23,30,drag,Ouargla Salt Drag,,900,0,planned
+NA24,49,timetrial,Timimoun Red Oasis Trial,,900,0,planned
+NA25,08,endurance,Bechar Desert Endurance,,900,0,planned
+NA26,11,rally,Hoggar Rally,,900,0,planned
+NA27,56,timetrial,Tassili Rock Trial,,900,0,planned
+NA28,01,duel,Adrar Night Duel,,900,0,planned
