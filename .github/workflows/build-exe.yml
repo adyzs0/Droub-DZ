@@ -1,0 +1,51 @@
+# Packages Droub.exe and publishes it as a GitHub release.
+# Needs a Windows PC with Unreal Engine and Visual Studio, registered as a self-hosted runner with the label "unreal".
+name: Build EXE
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Unreal Engine folder on the build PC
+        default: C:\Program Files\Epic Games\UE_5.8
+permissions:
+  contents: write
+concurrency: build-exe
+jobs:
+  exe:
+    runs-on: [self-hosted, windows, unreal]
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          clean: false   # keeps Unreal's caches, so later builds are faster
+      - name: Package
+        env:
+          ENGINE: ${{ inputs.engine }}
+        run: |
+          if (Test-Path Build\Windows) { Remove-Item Build\Windows -Recurse -Force }
+          & .\Tools\build_windows.bat "$env:ENGINE"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path Build\Windows\Droub.exe)) { Write-Error 'Droub.exe was not produced'; exit 1 }
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_number }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = ((Select-String -Path Config\DefaultGame.ini -Pattern '^ProjectVersion=(.+)$').Matches[0].Groups[1].Value).Trim()
+          $zip = "Build\Droub-DZ-$version-windows.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          tar -a -c -f $zip -C Build\Windows .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $head = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $body = @{ tag_name = "v$version-build$env:RUN"; target_commitish = $env:SHA; name = "Droub DZ $version (build $env:RUN)"; body = 'Unzip and run Droub.exe'; prerelease = $true } | ConvertTo-Json
+          $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:REPO/releases" -Headers $head -Body $body -ContentType 'application/json'
+          $url = $rel.upload_url -replace '\{.*\}', "?name=$(Split-Path $zip -Leaf)"
+          Invoke-RestMethod -Method Post -Uri $url -Headers $head -InFile $zip -ContentType 'application/zip' -TimeoutSec 3600 | Out-Null
+          Write-Host "Published $($rel.html_url)"

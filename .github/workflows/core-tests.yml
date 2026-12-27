@@ -1,0 +1,17 @@
+# Compiles the portable rules with the Windows compiler and runs their tests. No Unreal, no game exe.
+name: Core tests (Windows)
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: cmd
+        run: |
+          cl /nologo /std:c++17 /utf-8 /EHsc /W3 Tests\test_core.cpp /Fe:core.exe || exit /b 1
+          cl /nologo /std:c++17 /utf-8 /EHsc /W3 /O2 Tests\test_game.cpp /Fe:game.exe || exit /b 1
+          core.exe && game.exe
