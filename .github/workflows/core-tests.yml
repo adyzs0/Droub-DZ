@@ -14,4 +14,5 @@ jobs:
         run: |
           cl /nologo /std:c++17 /utf-8 /EHsc /W3 Tests\test_core.cpp /Fe:core.exe || exit /b 1
           cl /nologo /std:c++17 /utf-8 /EHsc /W3 /O2 Tests\test_game.cpp /Fe:game.exe || exit /b 1
-          core.exe && game.exe
+          cl /nologo /std:c++17 /utf-8 /EHsc /W3 /O2 /bigobj Tests\test_algiers.cpp /Fe:algiers.exe || exit /b 1
+          core.exe && game.exe && algiers.exe

@@ -126,311 +126,451 @@ void ADroubWorldActor::AddSign(const FVector& Metres, float YawDegrees, const FS
 }
 
 static FVector ToM(const Vec3& P) { return FVector(P.x, P.y, P.z); }
+static double Degrees(double Radians) { return FMath::RadiansToDegrees(Radians); }
 
-// Line on a road, `Offset` metres to the right of the centre.
+// Line beside a road, `Offset` metres to the right of the centre.
 static TArray<FVector> OffsetLine(const std::vector<Vec3>& L, double Offset, double Lift)
 {
 	TArray<FVector> Out;
 	for (size_t i = 0; i < L.size(); ++i)
 	{
-		const Vec3 A = L[i ? i - 1 : 0], B = L[i + 1 < L.size() ? i + 1 : i];
-		FVector D = (ToM(B) - ToM(A)).GetSafeNormal2D();
-		Out.Add(ToM(L[i]) + FVector(-D.Y, D.X, 0) * Offset + FVector(0, 0, Lift));
+		const FVector In = (ToM(L[i]) - ToM(L[i ? i - 1 : 0])).GetSafeNormal2D(), Next = (ToM(L[i + 1 < L.size() ? i + 1 : i]) - ToM(L[i])).GetSafeNormal2D();
+		const FVector D = (In + Next).GetSafeNormal2D();
+		// Keep the full width through a bend, without long spikes at sharp corners.
+		const double Along = FMath::Max(FVector::DotProduct(D, i ? In : Next), 0.6);
+		Out.Add(ToM(L[i]) + FVector(-D.Y, D.X, 0) * (Offset / Along) + FVector(0, 0, Lift));
 	}
 	return Out;
 }
 
-static bool OnOtherRoad(const FirstDistrict& D, size_t Self, const FVector& P, double Margin)
+static std::vector<Vec3> WayLine(const algiers::Way& W, const int* Nodes)
 {
-	for (size_t r = 0; r < D.lines.size(); ++r)
+	std::vector<Vec3> L;
+	for (int32 i = 0; i < W.count; ++i) { L.push_back(AlgiersCity::node(Nodes[W.first + i])); }
+	return L;
+}
+
+static bool InPlot(const FVector& P, double Margin)
+{
+	for (const algiers::Place& Q : algiers::kPlaces)
 	{
-		if (r == Self) { continue; }
-		const std::vector<Vec3>& L = D.lines[r];
-		for (size_t i = 0; i + 1 < L.size(); ++i)
-		{
-			const Vec3 Q{P.X, P.Y, P.Z}, S = L[i + 1] - L[i];
-			const double T = clamp01(dot2(Q - L[i], S) / std::max(1e-9, dot2(S, S)));
-			const Vec3 C = L[i] + S * T;
-			if (std::abs(C.z - P.Z) < 2.5 && len2(Q - C) < D.roads[r].width / 2 + Margin) { return true; }
-		}
+		if (Q.wide > 0 && FVector::Dist2D(P, FVector(Q.x / 100.0, Q.y / 100.0, 0)) < Q.deep / 2 + Q.back + Margin) { return true; }
 	}
 	return false;
 }
 
-void ADroubWorldActor::BuildRoads(const FirstDistrict& D)
+void ADroubWorldActor::Put(UHierarchicalInstancedStaticMeshComponent* To, const algiers::Place& P, double Ahead, double Side, double Z, const FVector& SizeM)
+{
+	const Vec3 At = AlgiersCity::at(P, Ahead, Side);
+	AddCube(To, FVector(At.x, At.y, Z), SizeM, P.yaw);
+}
+
+UStaticMeshComponent* ADroubWorldActor::MovingBox(const FLinearColor& Color, bool bCollision)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(CubeMesh);
+	C->SetMaterial(0, DroubMat::Make(this, TEXT("Metal"), Color));
+	C->SetupAttachment(SceneRoot);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	C->SetCollisionObjectType(ECC_WorldStatic);
+	C->SetCollisionResponseToAllChannels(ECR_Block);
+	C->RegisterComponent();
+	return C;
+}
+
+void ADroubWorldActor::AddBulb(const FVector& Metres, float Candela, float RadiusM)
+{
+	UPointLightComponent* Bulb = NewObject<UPointLightComponent>(this);
+	Bulb->SetupAttachment(SceneRoot);
+	Bulb->SetRelativeLocation(Metres * 100.0);
+	Bulb->SetIntensityUnits(ELightUnits::Candelas);
+	Bulb->SetIntensity(Candela);
+	Bulb->SetAttenuationRadius(RadiusM * 100.f);
+	Bulb->SetLightColor(FLinearColor(1.f, 0.78f, 0.52f));
+	Bulb->RegisterComponent();
+}
+
+// Standing figure, a stand-in until real character art exists.
+void ADroubWorldActor::AddPerson(const FVector& Feet, double Yaw, const FLinearColor& Top, const FLinearColor& Trousers)
+{
+	UHierarchicalInstancedStaticMeshComponent* Skin = Instances(SphereMesh, DroubMat::Make(this, TEXT("Plastic"), FLinearColor(0.42f, 0.25f, 0.16f)), false);
+	UHierarchicalInstancedStaticMeshComponent* Shirt = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), Top), true);
+	UHierarchicalInstancedStaticMeshComponent* Legs = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), Trousers), true);
+	const FVector Side(-FMath::Sin(Yaw), FMath::Cos(Yaw), 0);
+	Skin->AddInstance(FTransform(FQuat::Identity, (Feet + FVector(0, 0, 1.60)) * 100, FVector(0.20, 0.18, 0.25)), true);
+	AddCube(Shirt, Feet + FVector(0, 0, 1.15), FVector(0.24, 0.42, 0.62), Yaw);
+	for (const double K : {-1.0, 1.0})
+	{
+		AddCube(Shirt, Feet + Side * (K * 0.27) + FVector(0, 0, 1.12), FVector(0.12, 0.11, 0.60), Yaw);
+		AddCube(Legs, Feet + Side * (K * 0.11) + FVector(0, 0, 0.43), FVector(0.17, 0.16, 0.86), Yaw);
+	}
+}
+
+void ADroubWorldActor::BuildGround()
+{
+	FFlatMesh Earth, Sand;
+	const FVector Up(0, 0, 1);
+	double X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9;
+	const double Top = -0.05, Low = -4;
+	for (const algiers::Land& L : algiers::kLand)
+	{
+		const double Y2 = L.y + algiers::kLandCell;
+		X0 = FMath::Min(X0, static_cast<double>(L.x)); X1 = FMath::Max(X1, static_cast<double>(L.x2));
+		Y0 = FMath::Min(Y0, static_cast<double>(L.y)); Y1 = FMath::Max(Y1, Y2);
+		const FVector A(L.x, L.y, Top), B(L.x2, L.y, Top), C(L.x2, Y2, Top), D(L.x, Y2, Top), Down(0, 0, Low - Top);
+		FFlatMesh& M = L.kind == 2 ? Sand : Earth;
+		M.Quad(A, B, C, D, Up);
+		// Quay walls down to the sea bed; the ones between two strips of land stay hidden.
+		M.Quad(A, B, B + Down, A + Down, FVector(0, -1, 0));
+		M.Quad(D, C, C + Down, D + Down, FVector(0, 1, 0));
+		M.Quad(A, D, D + Down, A + Down, FVector(-1, 0, 0));
+		M.Quad(B, C, C + Down, B + Down, FVector(1, 0, 0));
+	}
+	Earth.Commit(NewMesh(true, TEXT("Dirt")), 0, DroubMat::Make(this, TEXT("Ground"), FLinearColor(0.19f, 0.17f, 0.13f)), true);
+	Sand.Commit(NewMesh(true, TEXT("Sand")), 0, DroubMat::Make(this, TEXT("Ground"), FLinearColor(0.55f, 0.46f, 0.31f)), true);
+
+	// Sea, with a solid bed underneath so nothing falls out of the world.
+	UStaticMeshComponent* Sea = MovingBox(FLinearColor(0.01f, 0.06f, 0.09f), false);
+	Sea->SetMaterial(0, DroubMat::Make(this, TEXT("Glass"), FLinearColor(0.008f, 0.05f, 0.075f)));
+	Sea->SetRelativeLocation(FVector((X0 + X1) * 50, (Y0 + Y1) * 50, -210));
+	Sea->SetRelativeScale3D(FVector(X1 - X0 + 16000, Y1 - Y0 + 16000, 0.2));
+	UStaticMeshComponent* Bed = MovingBox(FLinearColor(0.05f, 0.05f, 0.04f), true);
+	Bed->ComponentTags.Add(TEXT("Sea"));
+	Bed->SetRelativeLocation(FVector((X0 + X1) * 50, (Y0 + Y1) * 50, -450));
+	Bed->SetRelativeScale3D(FVector(X1 - X0 + 4000, Y1 - Y0 + 4000, 1));
+
+	// The imported area ends at visible roadworks fencing, not at an invisible wall.
+	UHierarchicalInstancedStaticMeshComponent* Fence = Instances(CubeMesh, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.10f, 0.28f, 0.42f)), true);
+	for (const double X : {X0 + 1, X1 - 1}) { AddCube(Fence, FVector(X, (Y0 + Y1) / 2, 1.4), FVector(0.3, Y1 - Y0, 3.2)); }
+	AddCube(Fence, FVector((X0 + X1) / 2, Y1 - 1, 1.4), FVector(X1 - X0, 0.3, 3.2));
+}
+
+void ADroubWorldActor::BuildRoads(const AlgiersCity& City)
 {
 	UMaterialInstanceDynamic* Asphalt = DroubMat::Make(this, TEXT("Asphalt"), FLinearColor(0.045f, 0.046f, 0.050f));
 	UMaterialInstanceDynamic* Paint = DroubMat::Make(this, TEXT("RoadPaint"), FLinearColor(0.75f, 0.75f, 0.72f));
 	UMaterialInstanceDynamic* Concrete = DroubMat::Make(this, TEXT("Concrete"), FLinearColor(0.42f, 0.41f, 0.38f));
-	UMaterialInstanceDynamic* Steel = DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.35f, 0.36f, 0.38f));
 	WetMats.Append({Asphalt, Paint, Concrete});
 	UHierarchicalInstancedStaticMeshComponent* Pillars = Instances(CylinderMesh, Concrete, true);
-	UHierarchicalInstancedStaticMeshComponent* Posts = Instances(CylinderMesh, Steel, true);
+	UHierarchicalInstancedStaticMeshComponent* Posts = Instances(CylinderMesh, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.35f, 0.36f, 0.38f)), true);
 	StreetLampMat = DroubMat::Make(this, TEXT("Emissive"), FLinearColor(1.f, 0.72f, 0.40f));
 	UHierarchicalInstancedStaticMeshComponent* Lamps = Instances(CubeMesh, StreetLampMat, false, false);
-
-	const auto Ribbon = [](FFlatMesh& M, const TArray<FVector>& A, const TArray<FVector>& B, int32 i, const FVector& Out) { M.Quad(A[i], A[i + 1], B[i + 1], B[i], Out); };
 	const FVector Up(0, 0, 1);
-	for (size_t r = 0; r < D.roads.size(); ++r)
-	{
-		const Road& R = D.roads[r];
-		const std::vector<Vec3>& L = D.lines[r];
-		const double Half = R.width / 2, Lift = 0.004 * static_cast<double>(r);
-		FFlatMesh Top, Lines, Walls;
-		const auto Surfaces = [&](double Centre)
-		{
-			const TArray<FVector> A = OffsetLine(L, Centre - Half, Lift), B = OffsetLine(L, Centre + Half, Lift);
-			for (int32 i = 0; i + 1 < A.Num(); ++i) { Ribbon(Top, A, B, i, Up); }
-			const auto Stripe = [&](double At, double Width, bool bDashed)
-			{
-				const TArray<FVector> C = OffsetLine(L, Centre + At - Width / 2, 0.03), E = OffsetLine(L, Centre + At + Width / 2, 0.03);
-				for (int32 i = 0; i + 1 < C.Num(); ++i)
-				{
-					if ((bDashed && i % 2) || OnOtherRoad(D, r, (C[i] + C[i + 1]) / 2, -0.3)) { continue; }
-					// A dash covers half of its 8 m step.
-					const double Cut = bDashed ? 0.5 : 1.0;
-					Lines.Quad(C[i], FMath::Lerp(C[i], C[i + 1], Cut), FMath::Lerp(E[i], E[i + 1], Cut), E[i], Up);
-				}
-			};
-			Stripe(-Half + 0.35, 0.18, false);
-			Stripe(Half - 0.35, 0.18, false);
-			if (R.highway) { Stripe(-Half / 3, 0.15, true); Stripe(Half / 3, 0.15, true); }
-			else { Stripe(0, 0.13, true); }
-		};
-		Surfaces(0);
-		if (R.highway) { Surfaces(16); }  // the opposite carriageway, scenery only behind the barrier
 
-		// Concrete safety barrier along the expressway and on the flyover.
-		const auto Barrier = [&](double Offset)
+	// One mesh per 600 m square, so far parts of the city can be culled.
+	struct FChunk { FFlatMesh Top, Lines, Walls; };
+	std::map<std::pair<int32, int32>, FChunk> Chunks;
+	const auto Free = [&City](const FVector& P, double Margin) { return City.nearest({P.X, P.Y, P.Z}).off > Margin; };
+
+	for (const algiers::Way& W : algiers::kWays)
+	{
+		const std::vector<Vec3> L = WayLine(W, algiers::kWayNodes);
+		FChunk& Out = Chunks[{static_cast<int32>(std::floor(L[0].x / 600)), static_cast<int32>(std::floor(L[0].y / 600))}];
+		const double Half = W.width / 2, Lift = 0.010 + 0.004 * (12 - W.cls);  // the bigger road lies on top at a junction
+		const TArray<FVector> A = OffsetLine(L, -Half, Lift), B = OffsetLine(L, Half, Lift);
+		for (int32 i = 0; i + 1 < A.Num(); ++i) { Out.Top.Quad(A[i], A[i + 1], B[i + 1], B[i], Up); }
+		// Rounded ends close the gaps between streets that meet at an angle.
+		for (const Vec3& E : {L.front(), L.back()})
 		{
-			const TArray<FVector> In0 = OffsetLine(L, Offset - 0.30, 0), In1 = OffsetLine(L, Offset - 0.10, 0.9), Out1 = OffsetLine(L, Offset + 0.10, 0.9), Out0 = OffsetLine(L, Offset + 0.30, 0);
+			const FVector C = ToM(E) + FVector(0, 0, Lift - 0.002);
+			const auto Rim = [&](int32 k) { return C + FVector(FMath::Cos(k * UE_PI / 4), FMath::Sin(k * UE_PI / 4), 0) * Half; };
+			Out.Top.Quad(Rim(0), Rim(1), Rim(2), Rim(3), Up);
+			Out.Top.Quad(Rim(0), Rim(3), Rim(4), Rim(7), Up);
+			Out.Top.Quad(Rim(4), Rim(5), Rim(6), Rim(7), Up);
+		}
+
+		// Markings, broken into short pieces so they stop at junctions.
+		Path Line;
+		Line.set(L);
+		const auto Stripe = [&](double At, double Width, double Dash, double Gap)
+		{
+			for (double S = 5; S + Dash < Line.length() - 5; S += Dash + Gap)
+			{
+				const double H0 = Line.heading(S), H1 = Line.heading(S + Dash);
+				const FVector P0 = ToM(Line.at(S)), P1 = ToM(Line.at(S + Dash)), N0(-FMath::Sin(H0), FMath::Cos(H0), 0), N1(-FMath::Sin(H1), FMath::Cos(H1), 0), Z(0, 0, Lift + 0.012);
+				Out.Lines.Quad(P0 + N0 * (At - Width / 2) + Z, P1 + N1 * (At - Width / 2) + Z, P1 + N1 * (At + Width / 2) + Z, P0 + N0 * (At + Width / 2) + Z, Up);
+			}
+		};
+		if (W.cls < 8) { Stripe(-Half + 0.3, 0.15, 8, 0); Stripe(Half - 0.3, 0.15, 8, 0); }
+		if (!W.oneway && W.cls <= 10) { Stripe(0, 0.12, 3, 5); }
+		for (int32 k = 1; W.oneway && k < W.lanes; ++k) { Stripe(-Half + W.width * k / W.lanes, 0.12, 3, 7); }
+
+		// Concrete barriers on the expressway and on every raised road, left open where another road joins.
+		for (const double K : {-1.0, 1.0})
+		{
+			const TArray<FVector> In0 = OffsetLine(L, K * (Half + 0.15), 0), Out0 = OffsetLine(L, K * (Half + 0.55), 0);
 			for (int32 i = 0; i + 1 < In0.Num(); ++i)
 			{
-				const FVector Mid = (In0[i] + In0[i + 1]) / 2;
-				const bool bRaised = Mid.Z > 0.6;
-				if ((!R.highway && !bRaised) || OnOtherRoad(D, r, Mid, 1.5) || i < 2 || i + 4 > In0.Num()) { continue; }
-				const FVector Side = (Out0[i] - In0[i]).GetSafeNormal();
-				Ribbon(Walls, In0, In1, i, -Side);
-				Ribbon(Walls, In1, Out1, i, Up);
-				Ribbon(Walls, Out1, Out0, i, Side);
-				Walls.Quad(In0[i], In1[i], Out1[i], Out0[i], (In0[i] - In0[i + 1]).GetSafeNormal());
-				Walls.Quad(In0[i + 1], In1[i + 1], Out1[i + 1], Out0[i + 1], (In0[i + 1] - In0[i]).GetSafeNormal());
-			}
-		};
-		Barrier(-Half - 0.45);
-		Barrier(Half + 0.45);
-		if (R.highway) { Barrier(16 + Half + 0.45); }
-
-		// Deck underside and pillars where the road is raised.
-		const TArray<FVector> A = OffsetLine(L, -Half - 0.8, -0.02), B = OffsetLine(L, Half + 0.8, -0.02);
-		for (int32 i = 0; i + 1 < A.Num(); ++i)
-		{
-			if (A[i].Z < 0.3 && A[i + 1].Z < 0.3) { continue; }
-			const FVector Drop(0, 0, -FMath::Min(0.9, A[i].Z + 0.2)), Drop2(0, 0, -FMath::Min(0.9, A[i + 1].Z + 0.2)), Side = (B[i] - A[i]).GetSafeNormal();
-			Walls.Quad(A[i] + Drop, A[i + 1] + Drop2, B[i + 1] + Drop2, B[i] + Drop, -Up);
-			Walls.Quad(A[i], A[i + 1], A[i + 1] + Drop2, A[i] + Drop, -Side);
-			Walls.Quad(B[i], B[i + 1], B[i + 1] + Drop2, B[i] + Drop, Side);
-			const FVector C = ToM(L[i]);
-			if (i % 3 == 0 && C.Z > 2 && !OnOtherRoad(D, r, FVector(C.X, C.Y, 0), 2.5))
-			{
-				Pillars->AddInstance(FTransform(FQuat::Identity, FVector(C.X, C.Y, C.Z / 2 - 0.4) * 100, FVector(1.4, 1.4, C.Z - 0.8)), true);
+				const bool bRaised = L[i].z > 0.5 || L[i + 1].z > 0.5;
+				if (W.cls != 0 && !bRaised) { continue; }
+				const double Length = FVector::Dist2D(In0[i], In0[i + 1]);
+				const int32 Pieces = FMath::Max(1, FMath::RoundToInt(Length / 6));
+				for (int32 p = 0; p < Pieces; ++p)
+				{
+					const double T0 = static_cast<double>(p) / Pieces, T1 = static_cast<double>(p + 1) / Pieces;
+					const FVector I0 = FMath::Lerp(In0[i], In0[i + 1], T0), I1 = FMath::Lerp(In0[i], In0[i + 1], T1), O0 = FMath::Lerp(Out0[i], Out0[i + 1], T0), O1 = FMath::Lerp(Out0[i], Out0[i + 1], T1);
+					if (!Free((I0 + O1) / 2, 0.05)) { continue; }
+					const FVector H(0, 0, 0.9), Side = (O0 - I0).GetSafeNormal(), Fwd = (I1 - I0).GetSafeNormal();
+					Out.Walls.Quad(I0, I1, I1 + H, I0 + H, -Side);
+					Out.Walls.Quad(O0, O1, O1 + H, O0 + H, Side);
+					Out.Walls.Quad(I0 + H, I1 + H, O1 + H, O0 + H, Up);
+					Out.Walls.Quad(I0, O0, O0 + H, I0 + H, -Fwd);
+					Out.Walls.Quad(I1, O1, O1 + H, I1 + H, Fwd);
+				}
 			}
 		}
-		Top.Commit(NewMesh(true, TEXT("Asphalt")), 0, Asphalt, true);
-		Lines.Commit(NewMesh(false, TEXT("Paint")), 0, Paint);
-		if (Walls.V.Num() > 0) { Walls.Commit(NewMesh(true, TEXT("Concrete")), 0, Concrete, true); }
+
+		// Decks and embankments
+		const TArray<FVector> DA = OffsetLine(L, -Half - 0.6, -0.01), DB = OffsetLine(L, Half + 0.6, -0.01);
+		for (int32 i = 0; i + 1 < DA.Num(); ++i)
+		{
+			if (L[i].z < 0.15 && L[i + 1].z < 0.15) { continue; }
+			// Low ramps are solid down to the ground, high parts are a one metre deck.
+			const auto Depth = [&W](double Z) { return FVector(0, 0, -(W.bridge || Z > 3.5 ? 1.0 : Z + 0.3)); };
+			const FVector D0 = Depth(L[i].z), D1 = Depth(L[i + 1].z), Side = (DB[i] - DA[i]).GetSafeNormal();
+			Out.Walls.Quad(DA[i] + D0, DA[i + 1] + D1, DB[i + 1] + D1, DB[i] + D0, -Up);
+			Out.Walls.Quad(DA[i], DA[i + 1], DA[i + 1] + D1, DA[i] + D0, -Side);
+			Out.Walls.Quad(DB[i], DB[i + 1], DB[i + 1] + D1, DB[i] + D0, Side);
+		}
+		for (double S = 8; S < Line.length() - 8; S += 22)
+		{
+			const Vec3 C = Line.at(S);
+			if (C.z > 3.4 && City.nearest({C.x, C.y, 0}).off > 1.6)
+			{
+				Pillars->AddInstance(FTransform(FQuat::Identity, FVector(C.x, C.y, C.z / 2 - 0.6) * 100, FVector(1.3, 1.3, C.z - 0.9)), true);
+			}
+		}
 
 		// Street lamps
-		const TArray<FVector> Edge = OffsetLine(L, -Half - 1.3, 0), Arm = OffsetLine(L, -Half + 0.6, 0);
-		for (int32 i = 2; i + 2 < Edge.Num(); i += 4)
+		for (double S = 14; W.cls <= 10 && S < Line.length() - 6; S += 38)
 		{
-			if (OnOtherRoad(D, r, Edge[i], 1.0) || FVector::Dist2D(Edge[i], ToM(D.underpass)) < 18) { continue; }
-			Posts->AddInstance(FTransform(FQuat::Identity, (Edge[i] + FVector(0, 0, 3.6)) * 100, FVector(0.14, 0.14, 7.2)), true);
-			const FVector Head = Arm[i] + FVector(0, 0, 7.1);
-			const FVector Dir = Arm[i] - Edge[i];
-			AddCube(Lamps, Head, FVector(1.1, 0.28, 0.10), FMath::Atan2(Dir.Y, Dir.X));
+			const double H = Line.heading(S);
+			const FVector Right(-FMath::Sin(H), FMath::Cos(H), 0), C = ToM(Line.at(S)), Foot = C + Right * (Half + 0.9);
+			if (!Free(Foot, 0.6) || InPlot(Foot, 1)) { continue; }
+			Posts->AddInstance(FTransform(FQuat::Identity, (Foot + FVector(0, 0, 3.6)) * 100, FVector(0.14, 0.14, 7.2)), true);
+			const FVector Head = Foot - Right * 1.3 + FVector(0, 0, 7.1);
+			AddCube(Lamps, Head, FVector(0.28, 1.3, 0.10), H);
 			LampPoints.Add(Head - FVector(0, 0, 0.3));
 		}
 	}
-
-	// Closed underpass walls below the flyover.
-	TunnelCenter = ToM(D.underpass);
-	UHierarchicalInstancedStaticMeshComponent* Tunnel = Instances(CubeMesh, Concrete, true);
-	Path P;
-	P.set(D.lines[0]);
-	const double Mid = P.project(D.underpass);
-	for (double S = Mid - 20; S < Mid + 20; S += 4)
+	for (auto& E : Chunks)
 	{
-		const double H = P.heading(S + 2);
-		const FVector C = ToM(P.at(S + 2)), Side(-FMath::Sin(H), FMath::Cos(H), 0);
-		for (const double K : {-1.0, 1.0}) { AddCube(Tunnel, C + Side * K * 5.6 + FVector(0, 0, 2.9), FVector(4.3, 0.5, 5.8), H); }
-		AddCube(Tunnel, C + FVector(0, 0, 5.9), FVector(4.3, 11.7, 0.35), H);
+		E.second.Top.Commit(NewMesh(true, TEXT("Asphalt")), 0, Asphalt, true);
+		if (E.second.Lines.V.Num() > 0) { E.second.Lines.Commit(NewMesh(false, TEXT("Paint")), 0, Paint); }
+		if (E.second.Walls.V.Num() > 0) { E.second.Walls.Commit(NewMesh(true, TEXT("Concrete")), 0, Concrete, true); }
 	}
 }
 
-void ADroubWorldActor::BuildTown(const FirstDistrict& D)
+void ADroubWorldActor::BuildBlocks(const AlgiersCity& City)
 {
-	FRandomStream Rng(10);
-	const FLinearColor Walls[] = {FLinearColor(0.72f, 0.64f, 0.52f), FLinearColor(0.80f, 0.76f, 0.68f), FLinearColor(0.60f, 0.42f, 0.30f), FLinearColor(0.70f, 0.68f, 0.62f), FLinearColor(0.52f, 0.56f, 0.55f)};
-	TArray<UHierarchicalInstancedStaticMeshComponent*> Blocks;
-	for (const FLinearColor& C : Walls) { Blocks.Add(Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), C), true)); }
+	// Mapped outlines; heights, colours and windows are invented.
+	const FLinearColor Colors[] = {FLinearColor(0.78f, 0.74f, 0.66f), FLinearColor(0.72f, 0.64f, 0.52f), FLinearColor(0.84f, 0.82f, 0.77f), FLinearColor(0.55f, 0.27f, 0.18f), FLinearColor(0.70f, 0.68f, 0.62f)};
 	WindowMat = DroubMat::Make(this, TEXT("Emissive"), FLinearColor(0.05f, 0.06f, 0.08f));
 	UHierarchicalInstancedStaticMeshComponent* Lit = Instances(CubeMesh, WindowMat, false, false);
 	UHierarchicalInstancedStaticMeshComponent* Unlit = Instances(CubeMesh, DroubMat::Make(this, TEXT("Glass"), FLinearColor(0.03f, 0.035f, 0.045f)), false, false);
+	UHierarchicalInstancedStaticMeshComponent* Frames = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.85f, 0.83f, 0.78f)), false);
 	UHierarchicalInstancedStaticMeshComponent* Shutters = Instances(CubeMesh, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.08f, 0.22f, 0.32f)), false);
-	UHierarchicalInstancedStaticMeshComponent* Trim = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.85f, 0.83f, 0.78f)), false);
-	UHierarchicalInstancedStaticMeshComponent* Trunks = Instances(CylinderMesh, DroubMat::Make(this, TEXT("Bark"), FLinearColor(0.11f, 0.075f, 0.05f)), true);
-	UHierarchicalInstancedStaticMeshComponent* Olive = Instances(SphereMesh, DroubMat::Make(this, TEXT("Leaves"), FLinearColor(0.10f, 0.15f, 0.07f)), false);
-	UHierarchicalInstancedStaticMeshComponent* Cypress = Instances(ConeMesh, DroubMat::Make(this, TEXT("Leaves"), FLinearColor(0.035f, 0.085f, 0.04f)), false);
-
-	TArray<FVector> Taken;
-	for (size_t r = 0; r < D.lines.size(); ++r)
+	UHierarchicalInstancedStaticMeshComponent* Tanks = Instances(CylinderMesh, DroubMat::Make(this, TEXT("Plastic"), FLinearColor(0.10f, 0.22f, 0.45f)), false);
+	std::map<std::pair<int32, int32>, std::vector<FFlatMesh>> Chunks;
+	const FVector Up(0, 0, 1);
+	for (const algiers::Block& B : algiers::kBlocks)
 	{
-		const std::vector<Vec3>& L = D.lines[r];
-		for (size_t i = 1; i + 1 < L.size(); i += 2)
+		FRandomStream Rng(static_cast<int32>(B.osm % 1000003));
+		std::vector<Vec3> O;
+		for (int32 i = 0; i < B.count; ++i) { O.push_back({algiers::kCorners[B.first + i].x / 100.0, algiers::kCorners[B.first + i].y / 100.0, 0}); }
+		std::vector<FFlatMesh>& Set = Chunks[{static_cast<int32>(std::floor(O[0].x / 600)), static_cast<int32>(std::floor(O[0].y / 600))}];
+		Set.resize(5);
+		FFlatMesh& M = Set[Rng.RandRange(0, 4)];
+		const double H = B.levels * 3.1 + 0.9;                // includes a roof parapet
+		const FVector High(0, 0, H), Deep(0, 0, -0.3);
+		for (int32 i = 0; i < B.count; ++i)
 		{
-			const FVector P = ToM(L[i]);
-			const FVector Dir = (ToM(L[i + 1]) - P).GetSafeNormal2D();
-			const double Yaw = FMath::Atan2(Dir.Y, Dir.X);
-			for (const double Side : {-1.0, 1.0})
+			// Outlines turn clockwise on screen (y points south), so the outside is on the right of (dy, -dx).
+			const FVector P = ToM(O[i]), Q = ToM(O[(i + 1) % B.count]), Dir = (Q - P).GetSafeNormal2D(), Outside(Dir.Y, -Dir.X, 0);
+			M.Quad(P + Deep, Q + Deep, Q + High, P + High, Outside);
+			M.Quad(P + High - FVector(0, 0, 0.9), Q + High - FVector(0, 0, 0.9), Q + High, P + High, -Outside);  // inside of the parapet
+			const double Length = FVector::Dist2D(P, Q), Yaw = FMath::Atan2(Dir.Y, Dir.X);
+			if (Length < 3.4) { continue; }
+			const int32 Count = FMath::Min(14, FMath::RoundToInt(Length / 3.3));
+			for (int32 f = 0; f < B.levels; ++f)
 			{
-				const FVector Right = FVector(-Dir.Y, Dir.X, 0) * Side;
-				const double W = Rng.FRandRange(11, 16), Depth = Rng.FRandRange(10, 14);
-				const int32 Floors = Rng.RandRange(2, D.roads[r].highway ? 7 : 4);
-				const double H = Floors * 3.1 + 0.6;
-				const double Away = D.roads[r].width / 2 + (D.roads[r].highway ? (Side > 0 ? 34 : 18) : 5) + Depth / 2;
-				const FVector C(P.X + Right.X * Away, P.Y + Right.Y * Away, 0);
-				const double Clear = D.clearance({C.X, C.Y, 0});
-				bool bFree = P.Z < 1 && Clear > FMath::Max(W, Depth) * 0.62 + 2 && FVector::Dist2D(C, ToM(D.courtyard)) > 55 && FVector::Dist2D(C, FVector::ZeroVector) > 24;
-				for (const FVector& T : Taken) { bFree = bFree && FVector::Dist2D(T, C) > 17; }
-				if (bFree)
+				for (int32 k = 0; k < Count; ++k)
 				{
-					Taken.Add(C);
-					AddCube(Blocks[Rng.RandRange(0, 4)], C + FVector(0, 0, H / 2), FVector(W, Depth, H), Yaw);
-					AddCube(Trim, C + FVector(0, 0, H + 0.15), FVector(W + 0.5, Depth + 0.5, 0.3), Yaw);
-					const FVector Face = C - Right * (Depth / 2 + 0.03);
-					for (int32 f = 0; f < Floors; ++f)
-					{
-						for (double X = -W / 2 + 1.8; X < W / 2 - 1; X += 2.9)
-						{
-							const FVector At = Face + Dir * X + FVector(0, 0, f * 3.1 + 1.75);
-							if (f == 0) { AddCube(Shutters, At - FVector(0, 0, 0.35), FVector(2.2, 0.10, 2.5), Yaw); }
-							else { AddCube(Rng.FRand() < 0.45f ? Lit : Unlit, At, FVector(1.25, 0.10, 1.35), Yaw); }
-						}
-						if (f > 0 && f % 2) { AddCube(Trim, Face - Right * 0.5 + FVector(0, 0, f * 3.1 + 0.25), FVector(W * 0.45, 1.0, 0.12), Yaw); }  // balcony
-					}
-				}
-				else if (P.Z < 1)
-				{
-					const FVector T = P + Right * (D.roads[r].width / 2 + (D.roads[r].highway && Side > 0 ? 28 : 5) + Rng.FRandRange(0, 5));
-					if (D.clearance({T.X, T.Y, 0}) > 2.5 && FVector::Dist2D(T, ToM(D.courtyard)) > 38 && T.Size2D() > 16 && !(D.roads[r].highway && Side < 0 && OnOtherRoad(D, r, T, 3)))
-					{
-						const double S = Rng.FRandRange(0.8, 1.3);
-						Trunks->AddInstance(FTransform(FQuat::Identity, (T + FVector(0, 0, 1.1 * S)) * 100, FVector(0.28 * S, 0.28 * S, 2.2 * S)), true);
-						if (Rng.FRand() < 0.6f) { Olive->AddInstance(FTransform(FQuat::Identity, (T + FVector(0, 0, 3.2 * S)) * 100, FVector(3.4 * S, 3.4 * S, 2.6 * S)), true); }
-						else { Cypress->AddInstance(FTransform(FQuat::Identity, (T + FVector(0, 0, 4.6 * S)) * 100, FVector(2.0 * S, 2.0 * S, 7.0 * S)), true); }
-					}
+					const FVector At = P + Dir * (Length * (k + 0.5) / Count) + FVector(0, 0, f * 3.1 + 1.7);
+					if (f == 0) { AddCube(Shutters, At + Outside * 0.03 - FVector(0, 0, 0.35), FVector(FMath::Min(2.3, Length / Count - 0.5), 0.10, 2.4), Yaw); continue; }
+					AddCube(Rng.FRand() < 0.4f ? Lit : Unlit, At, FVector(1.1, 0.08, 1.3), Yaw);
+					AddCube(Frames, At + Outside * 0.08 - FVector(0, 0, 0.72), FVector(1.4, 0.22, 0.09), Yaw);
+					if ((k + f) % 5 == 0) { AddCube(Frames, At + Outside * 0.5 - FVector(0, 0, 1.55), FVector(2.2, 1.0, 0.12), Yaw); AddCube(Shutters, At + Outside * 0.97 - FVector(0, 0, 1.05), FVector(2.2, 0.05, 0.9), Yaw); }
 				}
 			}
 		}
+		const std::vector<int> T = triangulate(O);
+		for (size_t i = 0; i + 2 < T.size(); i += 3)
+		{
+			const FVector R(0, 0, H - 0.9), P = ToM(O[T[i]]) + R, Q = ToM(O[T[i + 1]]) + R, S = ToM(O[T[i + 2]]) + R;
+			M.Tri(P, Q, S, Up);
+		}
+		if (T.size() > 2 && Rng.FRand() < 0.6f)
+		{
+			const FVector C = (ToM(O[T[0]]) + ToM(O[T[1]]) + ToM(O[T[2]])) / 3;
+			Tanks->AddInstance(FTransform(FQuat::Identity, (C + FVector(0, 0, H - 0.2)) * 100, FVector(1.1, 1.1, 1.3)), true);
+		}
+	}
+	TArray<UMaterialInstanceDynamic*> Mats;
+	for (const FLinearColor& C : Colors) { Mats.Add(DroubMat::Make(this, TEXT("Plaster"), C)); }
+	for (auto& E : Chunks)
+	{
+		for (int32 i = 0; i < 5; ++i) { if (E.second[i].V.Num() > 0) { E.second[i].Commit(NewMesh(true, TEXT("Wall")), 0, Mats[i], true); } }
 	}
 }
 
-void ADroubWorldActor::BuildGarageAndCourtyard(const FirstDistrict& D)
+void ADroubWorldActor::BuildSeafront(const AlgiersCity& City)
 {
+	UMaterialInstanceDynamic* Paving = DroubMat::Make(this, TEXT("Concrete"), FLinearColor(0.52f, 0.47f, 0.40f));
+	WetMats.Add(Paving);
+	UHierarchicalInstancedStaticMeshComponent* Trunks = Instances(CylinderMesh, DroubMat::Make(this, TEXT("Bark"), FLinearColor(0.16f, 0.11f, 0.07f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Leaves = Instances(SphereMesh, DroubMat::Make(this, TEXT("Leaves"), FLinearColor(0.06f, 0.13f, 0.04f)), false);
+	FFlatMesh Walk;
+	FRandomStream Rng(16);
+	int32 Trees = 0;
+	for (const algiers::Way& W : algiers::kFoot)
+	{
+		const std::vector<Vec3> L = WayLine(W, algiers::kFootNodes);
+		const TArray<FVector> A = OffsetLine(L, -W.width / 2, 0.006), B = OffsetLine(L, W.width / 2, 0.006);
+		for (int32 i = 0; i + 1 < A.Num(); ++i) { Walk.Quad(A[i], A[i + 1], B[i + 1], B[i], FVector(0, 0, 1)); }
+		// Palms: a tapered trunk and drooping three-dimensional fronds.
+		Path Line;
+		Line.set(L);
+		for (double S = 9; S < Line.length() && Trees < 1600; S += 17)
+		{
+			const double H = Line.heading(S);
+			const FVector P = ToM(Line.at(S)) + FVector(-FMath::Sin(H), FMath::Cos(H), 0) * (W.width / 2 + 1.6);
+			if (P.Z > 0.3 || City.ground({P.X, P.Y, 0}) != 1 || City.nearest({P.X, P.Y, 0}).off < 1.5 || Rng.FRand() < 0.35f) { continue; }
+			++Trees;
+			const double Tall = Rng.FRandRange(4.5, 7.5);
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const double R = 0.34 - 0.05 * k;
+				Trunks->AddInstance(FTransform(FQuat::Identity, (P + FVector(0, 0, Tall * (k + 0.5) / 4)) * 100, FVector(R, R, Tall / 4 + 0.05)), true);
+			}
+			for (int32 k = 0; k < 11; ++k)
+			{
+				const double Yaw = k * UE_TWO_PI / 11 + Rng.FRandRange(-0.15, 0.15), Droop = k % 2 ? 0.55 : 0.15;
+				const FQuat Q = FQuat(FVector::UpVector, Yaw) * FQuat(FVector::RightVector, Droop);
+				Leaves->AddInstance(FTransform(Q, (P + FVector(0, 0, Tall)) * 100 + Q.RotateVector(FVector(110, 0, 0)), FVector(2.4, 0.42, 0.10)), true);
+			}
+		}
+	}
+	Walk.Commit(NewMesh(true, TEXT("Asphalt")), 0, Paving, true);
+
+	const algiers::Place &Park = AlgiersCity::place("parking"), &Sea = AlgiersCity::place("waterfront");
+	const Vec3 P = AlgiersCity::node(Park.node), S = AlgiersCity::node(Sea.node);
+	AddSign(ToM(P) + FVector(0, 0, 5.5), 90, TEXT("باركينغ الصابلات"), TEXT("PARKING LES SABLETTES"), FLinearColor(0.01f, 0.08f, 0.32f));
+	AddSign(ToM(S) + FVector(0, 0, 3.6), 90, TEXT("كورنيش الصابلات"), TEXT("PROMENADE DES SABLETTES"), FLinearColor(0.02f, 0.22f, 0.24f));
+}
+
+void ADroubWorldActor::BuildGarage(const algiers::Place& P)
+{
+	GaragePlace = P;
 	UMaterialInstanceDynamic* Concrete = DroubMat::Make(this, TEXT("Concrete"), FLinearColor(0.34f, 0.33f, 0.31f));
-	WetMats.Add(Concrete);
 	UHierarchicalInstancedStaticMeshComponent* Slab = Instances(CubeMesh, Concrete, true);
 	UHierarchicalInstancedStaticMeshComponent* Wall = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.70f, 0.60f, 0.46f)), true);
-	// Garage: the car waits inside, nose towards +X.
-	AddCube(Slab, FVector(-6, 0, -0.10), FVector(16, 11, 0.2));
-	AddCube(Wall, FVector(-13, 0, 2), FVector(0.4, 9, 4));
-	AddCube(Wall, FVector(-6.5, -4.4, 2), FVector(13, 0.4, 4));
-	AddCube(Wall, FVector(-6.5, 4.4, 2), FVector(13, 0.4, 4));
-	AddCube(Wall, FVector(-6.5, 0, 4.2), FVector(13.6, 9.4, 0.4));
-	Shutter = NewObject<UStaticMeshComponent>(this);
-	Shutter->SetStaticMesh(CubeMesh);
-	Shutter->SetMaterial(0, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.10f, 0.26f, 0.42f)));
-	Shutter->SetupAttachment(SceneRoot);
-	Shutter->SetMobility(EComponentMobility::Movable);
-	Shutter->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Shutter->RegisterComponent();
+	UHierarchicalInstancedStaticMeshComponent* Wood = Instances(CubeMesh, DroubMat::Make(this, TEXT("Bark"), FLinearColor(0.25f, 0.15f, 0.08f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Steel = Instances(CubeMesh, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.45f, 0.10f, 0.06f)), true);
+	const double D = P.deep / 2, W = P.wide / 2;
+	Put(Slab, P, P.back / 2, 0, -0.09, FVector(P.deep + P.back, P.wide, 0.2));
+	Put(Wall, P, -D + 0.15, 0, 2, FVector(0.3, P.wide, 4));
+	for (const double K : {-1.0, 1.0}) { Put(Wall, P, 0, K * (W - 0.15), 2, FVector(P.deep, 0.3, 4)); Put(Wall, P, D - 0.15, K * (W - 0.8), 2, FVector(0.3, 1.3, 4)); }
+	Put(Wall, P, 0, 0, 4.15, FVector(P.deep + 0.4, P.wide + 0.4, 0.3));
+	Put(Wall, P, D - 0.15, 0, 3.6, FVector(0.3, P.wide, 0.8));
+	// Tool bench along the back wall
+	Put(Wood, P, -D + 0.75, 0, 0.88, FVector(0.75, 4.2, 0.08));
+	for (const double K : {-1.9, 1.9}) { Put(Wood, P, -D + 0.75, K, 0.42, FVector(0.6, 0.1, 0.84)); }
+	Put(Steel, P, -D + 0.7, -1.2, 1.05, FVector(0.4, 0.7, 0.28));
+	Put(Steel, P, -D + 0.42, 1.0, 1.7, FVector(0.08, 1.8, 0.9));
+	Shutter = MovingBox(FLinearColor(0.10f, 0.26f, 0.42f), false);
 	SetShutter(0);
-	UPointLightComponent* Bulb = NewObject<UPointLightComponent>(this);
-	Bulb->SetupAttachment(SceneRoot);
-	Bulb->SetRelativeLocation(FVector(-800, 0, 370));
-	Bulb->SetIntensityUnits(ELightUnits::Candelas);
-	Bulb->SetIntensity(18.f);
-	Bulb->SetAttenuationRadius(1100.f);
-	Bulb->SetLightColor(FLinearColor(1.f, 0.78f, 0.52f));
-	Bulb->RegisterComponent();
-	AddSign(FVector(0.3, 0, 5.4), 0, TEXT("كراج الحومة"), TEXT("GARAGE"), FLinearColor(0.35f, 0.05f, 0.03f));
-
-	// Workshop courtyard north of the junction, with an original painted mural.
-	const FVector C = ToM(D.courtyard) + FVector(-12, -33, 0);
-	AddCube(Slab, C + FVector(0, 4, -0.105), FVector(56, 46, 0.2));
-	AddCube(Wall, C + FVector(0, -17, 2.6), FVector(52, 0.5, 5.2));
-	const FLinearColor Mural[] = {FLinearColor(0.02f, 0.25f, 0.20f), FLinearColor(0.80f, 0.42f, 0.05f), FLinearColor(0.75f, 0.70f, 0.55f), FLinearColor(0.05f, 0.20f, 0.45f)};
-	TArray<UHierarchicalInstancedStaticMeshComponent*> Tiles;
-	for (const FLinearColor& M : Mural) { Tiles.Add(Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), M), false)); }
-	for (int32 x = 0; x < 34; ++x)
-	{
-		for (int32 z = 0; z < 6; ++z)
-		{
-			// Mountain ridge pattern below a banded sky.
-			const double Ridge = 2.2 + 1.6 * FMath::Sin(x * 0.45) + 0.9 * FMath::Sin(x * 1.1);
-			const int32 K = z < Ridge ? (z + x / 3) % 2 == 0 ? 0 : 3 : z - Ridge < 1.2 ? 1 : 2;
-			AddCube(Tiles[K], C + FVector(-16.5 + x, -16.7, 0.7 + z * 0.75), FVector(0.94, 0.12, 0.70));
-		}
-	}
-	AddSign(C + FVector(0, -16.4, 6.3), 90, TEXT("حومة الورشات"), TEXT("ATELIERS"), FLinearColor(0.02f, 0.12f, 0.10f));
-	AddSign(FVector(150, 8.5, 3.6), 180, TEXT("البويرة"), TEXT("BOUIRA  10"), FLinearColor(0.01f, 0.08f, 0.32f));
-	AddSign(ToM(D.courtyard) + FVector(70, -16, 5.2), 158, TEXT("الطريق السريع"), TEXT("EXPRESSWAY"), FLinearColor(0.01f, 0.08f, 0.32f));
-
-	UHierarchicalInstancedStaticMeshComponent* Marker = Instances(CylinderMesh, DroubMat::Make(this, TEXT("Emissive"), FLinearColor(0.05f, 0.9f, 0.45f), 12.f), false, false);
-	for (int32 i = 0; i < 12; ++i)
-	{
-		const double A = i * UE_TWO_PI / 12;
-		Marker->AddInstance(FTransform(FQuat::Identity, (ToM(D.courtyard) + FVector(FMath::Cos(A) * 12, FMath::Sin(A) * 12, 0.03)) * 100, FVector(0.9, 0.9, 0.04)), true);
-	}
+	const Vec3 Bulb = AlgiersCity::at(P, -1.5);
+	AddBulb(FVector(Bulb.x, Bulb.y, 3.7), 18.f, 11.f);
+	const Vec3 Sign = AlgiersCity::at(P, D + 0.1);
+	AddSign(FVector(Sign.x, Sign.y, 4.9), Degrees(P.yaw), UTF8_TO_TCHAR(P.ar), TEXT("GARAGE"), FLinearColor(0.35f, 0.05f, 0.03f));
+	const Vec3 Riad = AlgiersCity::at(P, -D + 2.0, -3.2);
+	AddPerson(FVector(Riad.x, Riad.y, 0), P.yaw, FLinearColor(0.05f, 0.12f, 0.30f), FLinearColor(0.05f, 0.12f, 0.28f));
 }
 
-void ADroubWorldActor::BuildMountains()
+void ADroubWorldActor::BuildBakery(const algiers::Place& P)
 {
-	// Djurdjura silhouette to the north (-Y), original shape.
-	FFlatMesh Rock, Snow;
-	const auto Height = [](double X, int32 Row) { return (Row == 0 ? 0.0 : Row == 1 ? 260.0 : 900.0) * (0.72 + 0.28 * FMath::Sin(X * 0.0011) + 0.20 * FMath::Sin(X * 0.0037 + Row) + 0.10 * FMath::Sin(X * 0.0113)); };
-	for (double X = -14000; X < 14000; X += 350)
+	BakeryPlace = P;
+	UHierarchicalInstancedStaticMeshComponent* Floor = Instances(CubeMesh, DroubMat::Make(this, TEXT("Concrete"), FLinearColor(0.60f, 0.55f, 0.46f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Wall = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.86f, 0.78f, 0.62f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Wood = Instances(CubeMesh, DroubMat::Make(this, TEXT("Bark"), FLinearColor(0.30f, 0.17f, 0.08f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Glass = Instances(CubeMesh, DroubMat::Make(this, TEXT("Glass"), FLinearColor(0.10f, 0.13f, 0.14f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Bread = Instances(SphereMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.62f, 0.34f, 0.12f)), false);
+	const double D = P.deep / 2, W = P.wide / 2;
+	Put(Floor, P, P.back / 2, 0, -0.09, FVector(P.deep + P.back, P.wide, 0.2));
+	Put(Wall, P, -D + 0.15, 0, 1.8, FVector(0.3, P.wide, 3.6));
+	for (const double K : {-1.0, 1.0}) { Put(Wall, P, 0, K * (W - 0.15), 1.8, FVector(P.deep, 0.3, 3.6)); }
+	Put(Wall, P, 0, 0, 3.75, FVector(P.deep + 0.5, P.wide + 0.5, 0.3));
+	// Street front: a 1.6 m doorway in the middle, a shop window on each side.
+	for (const double K : {-1.0, 1.0})
 	{
-		for (int32 Row = 0; Row < 2; ++Row)
+		const double Mid = K * (0.8 + W) / 2, Wide = W - 0.8;
+		Put(Wall, P, D - 0.15, Mid, 0.4, FVector(0.3, Wide, 0.8));
+		Put(Glass, P, D - 0.15, Mid, 1.65, FVector(0.06, Wide - 0.2, 1.7));
+		Put(Wall, P, D - 0.15, K * 0.88, 1.25, FVector(0.3, 0.16, 2.5));
+	}
+	Put(Wall, P, D - 0.15, 0, 3.05, FVector(0.3, P.wide, 1.1));
+	// Counter with a gap on the right for the baker, shelves behind it
+	Put(Wood, P, -1.2, -0.6, 0.52, FVector(0.7, P.wide - 2.4, 1.04));
+	for (int32 Row = 0; Row < 3; ++Row)
+	{
+		Put(Wood, P, -D + 0.55, 0, 0.9 + Row * 0.65, FVector(0.5, P.wide - 1.2, 0.05));
+		for (int32 k = 0; k < 16; ++k)
 		{
-			const auto P = [&](double Px, int32 Rw) { return FVector(Px, -4200 - Rw * 1700, Height(Px, Rw) - 3); };
-			(Row == 1 ? Snow : Rock).Quad(P(X, Row), P(X + 350, Row), P(X + 350, Row + 1), P(X, Row + 1), FVector(0, 1, 1));
+			const Vec3 At = AlgiersCity::at(P, -D + 0.55, -W + 1.0 + k * (P.wide - 2.0) / 15);
+			const FVector Size = Row == 1 ? FVector(0.24, 0.24, 0.09) : FVector(0.45, 0.10, 0.09);
+			Bread->AddInstance(FTransform(FQuat(FVector::UpVector, P.yaw), FVector(At.x, At.y, 0.98 + Row * 0.65) * 100, Size), true);
 		}
 	}
-	UProceduralMeshComponent* M = NewMesh(false, TEXT("Rock"));
-	Rock.Commit(M, 0, DroubMat::Make(this, TEXT("Rock"), FLinearColor(0.10f, 0.12f, 0.08f)));
-	Snow.Commit(M, 1, DroubMat::Make(this, TEXT("Rock"), FLinearColor(0.26f, 0.25f, 0.24f)));
-	M->SetCastShadow(false);
+	const Vec3 Zohra = AlgiersCity::at(P, -2.4, -0.4), Client = AlgiersCity::at(P, 0.6, 2.9);
+	AddPerson(FVector(Zohra.x, Zohra.y, 0.01), P.yaw, FLinearColor(0.75f, 0.72f, 0.68f), FLinearColor(0.20f, 0.08f, 0.14f));
+	AddPerson(FVector(Client.x, Client.y, 0.01), P.yaw + UE_PI, FLinearColor(0.10f, 0.22f, 0.14f), FLinearColor(0.04f, 0.05f, 0.09f));
+	const Vec3 Lamp = AlgiersCity::at(P, -0.5), Sign = AlgiersCity::at(P, D + 0.12), Prices = AlgiersCity::at(P, -D + 0.34);
+	AddBulb(FVector(Lamp.x, Lamp.y, 3.3), 16.f, 9.f);
+	AddSign(FVector(Sign.x, Sign.y, 4.3), Degrees(P.yaw), UTF8_TO_TCHAR(P.ar), TEXT("BOULANGERIE"), FLinearColor(0.42f, 0.20f, 0.03f));
+	AddSign(FVector(Prices.x, Prices.y, 2.95), Degrees(P.yaw), TEXT("خبز 15  •  مطلوع 40"), TEXT("DZD"), FLinearColor(0.05f, 0.07f, 0.06f));
+	BakeryDoor = MovingBox(FLinearColor(0.30f, 0.17f, 0.08f), true);
+	SetBakeryDoor(0);
 }
 
-void ADroubWorldActor::Build(const FirstDistrict& D)
+void ADroubWorldActor::BuildFamilyHouse(const algiers::Place& P)
 {
-	UStaticMeshComponent* Ground = NewObject<UStaticMeshComponent>(this);
-	Ground->SetStaticMesh(CubeMesh);
-	Ground->SetMaterial(0, DroubMat::Make(this, TEXT("Ground"), FLinearColor(0.16f, 0.14f, 0.085f)));
-	Ground->SetupAttachment(SceneRoot);
-	Ground->SetRelativeLocation(FVector(40000, 20000, -60));
-	Ground->SetRelativeScale3D(FVector(9000, 9000, 1));  // top at -0.10 m
-	Ground->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	Ground->SetCollisionObjectType(ECC_WorldStatic);
-	Ground->ComponentTags.Add(TEXT("Grass"));
-	Ground->RegisterComponent();
+	// A lived-in front with real depth; its rooms are not built yet, so the door does not pretend to open.
+	UHierarchicalInstancedStaticMeshComponent* Wall = Instances(CubeMesh, DroubMat::Make(this, TEXT("Plaster"), FLinearColor(0.82f, 0.78f, 0.70f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Door = Instances(CubeMesh, DroubMat::Make(this, TEXT("Metal"), FLinearColor(0.05f, 0.25f, 0.22f)), true);
+	UHierarchicalInstancedStaticMeshComponent* Pane = Instances(CubeMesh, WindowMat, false, false);
+	const double D = P.deep / 2;
+	Put(Wall, P, P.back / 2, 0, -0.09, FVector(P.deep + P.back, P.wide, 0.2));
+	Put(Wall, P, -0.5, 0, 3.3, FVector(P.deep - 1, P.wide, 6.6));
+	Put(Door, P, D - 0.97, 0, 1.15, FVector(0.12, 1.2, 2.3));
+	Put(Wall, P, D - 0.4, 0, 0.08, FVector(1.2, 2.0, 0.16));
+	for (const double K : {-3.0, 3.0}) { for (const double Z : {1.7, 4.9}) { Put(Pane, P, D - 0.98, K, Z, FVector(0.08, 1.3, 1.3)); } }
+	Put(Wall, P, D - 0.5, 0, 3.4, FVector(1.1, 4.0, 0.14));
+	Put(Door, P, D, 0, 3.95, FVector(0.05, 4.0, 0.95));
+	const Vec3 Sign = AlgiersCity::at(P, D - 0.85);
+	AddSign(FVector(Sign.x, Sign.y, 2.85), Degrees(P.yaw), UTF8_TO_TCHAR(P.ar), TEXT("16"), FLinearColor(0.02f, 0.10f, 0.20f));
+}
 
-	BuildRoads(D);
-	BuildTown(D);
-	BuildGarageAndCourtyard(D);
-	BuildMountains();
+void ADroubWorldActor::Build(const AlgiersCity& City)
+{
+	BuildGround();
+	BuildRoads(City);
+	BuildBlocks(City);
+	BuildSeafront(City);
+	BuildGarage(AlgiersCity::place("garage"));
+	BuildBakery(AlgiersCity::place("bakery"));
+	BuildFamilyHouse(AlgiersCity::place("family"));
 
 	Rain = Instances(CubeMesh, DroubMat::Make(this, TEXT("Rain"), FLinearColor(0.55f, 0.6f, 0.68f)), false, false);
 	Rain->SetMobility(EComponentMobility::Movable);
@@ -459,14 +599,27 @@ void ADroubWorldActor::Build(const FirstDistrict& D)
 void ADroubWorldActor::SetShutter(float Open)
 {
 	if (!Shutter) { return; }
-	const float H = FMath::Max(0.05f, 4.f * (1.f - Open));
-	Shutter->SetRelativeLocation(FVector(10, 0, (4.f - H / 2) * 100));
-	Shutter->SetRelativeScale3D(FVector(0.08, 8.5, H));
+	const float H = FMath::Max(0.05f, 3.2f * (1.f - Open));
+	const Vec3 At = AlgiersCity::at(GaragePlace, GaragePlace.deep / 2 - 0.35);
+	Shutter->SetRelativeLocationAndRotation(FVector(At.x, At.y, 3.2 - H / 2) * 100.0, FRotator(0, Degrees(GaragePlace.yaw), 0));
+	Shutter->SetRelativeScale3D(FVector(0.08, GaragePlace.wide - 2.8, H));
 }
 
-bool ADroubWorldActor::IsInTunnel(const FVector& P) const
+void ADroubWorldActor::SetBakeryDoor(float Open)
 {
-	return FVector::Dist2D(P / 100.0, TunnelCenter) < 21 && P.Z < 450;
+	if (!BakeryDoor) { return; }
+	// The leaf turns inwards around its left edge. Closing time never locks anybody in: the caller opens it from the inside.
+	const double Turn = FMath::Clamp(static_cast<double>(Open), 0.0, 1.0) * 1.5;
+	const double Cos = FMath::Cos(Turn), Sin = FMath::Sin(Turn);
+	const Vec3 At = AlgiersCity::at(BakeryPlace, BakeryPlace.deep / 2 - 0.15 - 0.8 * Sin, -0.8 + 0.8 * Cos);
+	BakeryDoor->SetRelativeLocationAndRotation(FVector(At.x, At.y, 1.25) * 100.0, FRotator(0, Degrees(BakeryPlace.yaw + Turn), 0));
+	BakeryDoor->SetRelativeScale3D(FVector(0.06, 1.58, 2.48));
+	const bool bSolid = Open < 0.6f;
+	if (bSolid != bDoorSolid)
+	{
+		bDoorSolid = bSolid;
+		BakeryDoor->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+	}
 }
 
 void ADroubWorldActor::SetDetail(int32 Level)
@@ -517,7 +670,7 @@ void ADroubWorldActor::UpdateSky(float Dt, const WorldClock& Clock, const Weathe
 		}
 	}
 
-	const bool bRain = Weather.rain > 0.08 && !IsInTunnel(Viewer);
+	const bool bRain = Weather.rain > 0.08;
 	Rain->SetVisibility(bRain);
 	if (bRain)
 	{

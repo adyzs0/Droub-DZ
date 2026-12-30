@@ -2,64 +2,64 @@
 
 *من الحومة للقمّة — from the neighbourhood to the top.*
 
-An open-world racing game for Windows set in Algeria, starting in Bouira. Built with Unreal Engine 5 and C++. This version contains the source for the first drive: leave the garage, follow the GPS to the workshops, race three rivals on the expressway, earn credits and save.
+An open-world game about driving and daily life in Algiers, built with Unreal Engine 5 and C++. Leave the family garage in Hussein Dey, pick up bread, drop it at the family's door and drive on to Les Sablettes over real streets.
 
-> **Status 0.1.0** — the driving, race, GPS, weather, ownership and save rules are tested outside Unreal. The Unreal project has **not been compiled or played yet**. See [Docs/PROGRESS.md](Docs/PROGRESS.md).
+> **Status 0.1.4, in development** — the driving, map, GPS, money, shop, job and save rules are tested outside Unreal. The Unreal project has **not been compiled or played yet**. See [CHANGELOG-0.1.4.md](CHANGELOG-0.1.4.md).
 
 ## ✨ Features
 
-- **First Bouira route** — garage, underpass, workshop courtyard, three-lane expressway with concrete barriers and a flyover
-- **Vehicle simulation** — suspension, weight transfer, tyre slip, turbo, automatic and manual gears, ignition that really cuts power
-- **Three rivals** — Samir, Lina and Moh use the same physics as the player
-- **Drive-in races** — stop in the marked zone and press E; the map only sets the GPS
-- **Day, night and weather** — 72-minute day, rain that builds up, roads that dry slowly
-- **Three graphics buttons** — «بيسي خرا», «بيسي متوسط», «بيسي تع ناسا», with a 15-second rollback
-- **50-car catalogue** — driving data for 10 free cars and 40 pack cars, each with its own numbers
-- **Safe saves** — a damaged or interrupted save falls back to the previous one
+- **Real streets** — Hussein Dey to Les Sablettes at 1:1 scale, with one-ways, banned turns, bridges and the promenade
+- **On foot or driving** — get out, walk into the bakery, carry the bread and load the boot, in first or third person
+- **Twenty cars** — start with the Homa 2 and earn the other nineteen in dinars
+- **Two modes** — Missions, or Free exploration with nothing on your back
+- **Free driving** — the GPS only guides; it never slows, steers or moves the car
+- **Darja first** — menus and dialogue in Algerian Darja, with English available
+- **Offline** — no account, no connection, no real payments
 
 ## ⌨️ Controls
 
-| Key | Action |
-|---|---|
-| W / S | Accelerate / brake, then reverse |
-| A / D | Steer |
-| Space | Handbrake |
-| I | Ignition |
-| L / B | Cycle lights / hold or flash high beams |
-| Shift | Arcade boost (off in stock races) |
-| T, then Q / F | Manual gears, shift down / up |
-| C / M | Camera / map |
-| E / X | Enter race / cancel race |
-| R | Recover to the road or last checkpoint |
-| Esc or P | Pause and settings |
+| Key | Driving | On foot |
+|---|---|---|
+| W S A D | Accelerate, brake and reverse, steer | Walk |
+| Mouse | Look around | Look around |
+| G | Get out | Get in |
+| E | | Talk, load, knock |
+| C / V | Change view / driver's seat | Change view / first person |
+| Space | Handbrake | Jump |
+| Shift / Ctrl | Boost | Sprint / crouch |
+| Z / X / H | Left, right, hazards | H for hazards |
+| I / L / B | Ignition, lights, high beam | |
+| T, then Q / F | Manual gears, down / up | |
+| End / Home | Look back / recentre | |
+| M / R / Esc | Map, back to the road, menu | Same |
 
-A gamepad also works: triggers, left stick, B handbrake, A boost, X enter.
+A ZQSD layout is in the settings: Z and Q drive, W signals left, A shifts down. A gamepad also works.
 
 ## 🛠️ Setup
 
-1. Install Unreal Engine 5.8 from the Epic Games Launcher, and Visual Studio with the *Game development with C++* workload.
+1. Install Unreal Engine 5.8 and Visual Studio with the *Game development with C++* workload.
 2. Clone this repository with Git LFS installed.
 3. Run `Tools\build_windows.bat "C:\Program Files\Epic Games\UE_5.8"`.
 4. Play `Build\Windows\Droub.exe`.
 
-To work in the editor instead, open `Droub.uproject`, accept the rebuild, run `Content/Python/droub_setup.py` once from *Tools > Execute Python Script*, then press Play. The level builds itself from code. Another 5.x version may work: right-click `Droub.uproject` and choose *Switch Unreal Engine version*.
-
 Tests without Unreal (Linux or WSL, needs g++ and Python 3): `Tools/run_tests.sh`
+
+To refresh the map, save OpenStreetMap API extracts as `.osm` files in one folder and run `python3 Tools/import_osm.py FOLDER`. Hand corrections live in `Data/osm/corrections.json`.
 
 ## 🗂️ Project layout
 
-- **Source/Core** — driving and race rules in portable C++17
-- **Source/Droub** — the Unreal layer: cars, world, HUD, sound, graphics
-- **Data** — cars, wilayas and events in CSV; run `python3 Tools/gen_data.py` after a change
-- **Tests** — rule tests, full simulated races and a syntax check for the Unreal layer
+- **Source/Core** — driving, city, money, shop, job and save rules in portable C++17
+- **Source/Droub** — the Unreal layer: cars, character, city, menus, sound, graphics
+- **Data** — cars, wilayas, communes and the imported map
+- **Tests** — rule tests, simulated drives and a syntax check for the Unreal layer
 
 ## ⚠️ Limitations
 
-- Car bodies, buildings and signs are temporary shapes generated in code, not final art
-- One race is wired into the world; the other 35 events are catalogue entries
-- Only the first district of Bouira exists; no other wilaya has been built
-- No traffic, wipers, horn, photo mode, tuning or real store yet
-- The road layout is original and is not surveyed geography
+- Cars, people, buildings and trees are temporary shapes generated in code
+- One shop can be entered and one mission can be played
+- No traffic, pedestrians with routines, voices, football game, phone or police yet
+- Terrain is flat, and bridge heights are estimates
+- 5 of the 57 communes have roads, and none has been checked on site
 
 ## 📋 Requirements
 
@@ -67,4 +67,6 @@ Tests without Unreal (Linux or WSL, needs g++ and Python 3): `Tools/run_tests.sh
 - Unreal Engine 5.8 and Visual Studio to build
 - Performance has not been measured on any machine
 
-<p align="center"><b>Droub DZ — من البويرة، لكامل الجزائر</b></p>
+Map data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright).
+
+<p align="center"><b>Droub DZ — من حسين داي للصابلات</b></p>

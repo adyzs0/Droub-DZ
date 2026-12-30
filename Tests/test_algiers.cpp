@@ -37,7 +37,7 @@ int main() {
   // ---- One playable wilaya and twenty cars
   { int open = 0; for (const WilayaInfo& w : kWilayas) { open += w.playable; CHECK(w.playable == (w.code == 16)); } CHECK(open == 1 && std::size(kWilayas) == 69); CHECK(std::size(kVehicles) == 20); }
 
-  // ---- Map orientation and scale against known coordinates (UTM distances worked out separately)
+  // ---- Map orientation and scale against known coordinates (checked with the PROJ library)
   { const Vec3 p = AlgiersCity::node(parking.node), s = AlgiersCity::node(sea.node); CHECK(s.y < p.y);   // the sea side is north
     CHECK(std::abs(p.x - 1369.5) < 3 && std::abs(p.y + 268) < 4); CHECK(city.ground({p.x, p.y - 900, 0}) == 0); CHECK(city.ground(p) == 1); }
   // ---- Every road point reaches every other one legally (checked through the garage and back)

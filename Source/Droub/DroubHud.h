@@ -5,7 +5,7 @@
 
 class ADroubGameMode;
 
-/** Draws the road graph, the GPS route and the cars. Used by the minimap and the full map. */
+/** Draws the streets, the GPS route and the player. Used by the minimap and the full map. */
 class SDroubMap : public SLeafWidget
 {
 public:

@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "Games",
-	"Description": "Droub DZ - open-world racing in Algeria, starting in Bouira",
+	"Description": "Droub DZ - open-world driving and daily life in Algiers",
 	"Modules": [ { "Name": "Droub", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "ProceduralMeshComponent", "Enabled": true },

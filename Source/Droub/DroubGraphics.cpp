@@ -8,7 +8,7 @@ static const TCHAR* GSection = TEXT("Droub.Graphics");
 
 const TCHAR* FDroubGraphics::Label(int32 Preset)
 {
-	static const TCHAR* Names[] = {TEXT("بيسي خرا"), TEXT("بيسي متوسط"), TEXT("بيسي تع ناسا")};
+	static const TCHAR* Names[] = {TEXT("بيسي تع حاج عومار"), TEXT("لباس بيه"), TEXT("بيسي تاع ناسا")};
 	return Names[FMath::Clamp(Preset, 0, 2)];
 }
 

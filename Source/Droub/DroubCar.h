@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
-#include "DroubRules.h"
+#include "DroubLife.h"
 #include "DroubCar.generated.h"
 
 class UBoxComponent;
@@ -11,6 +11,7 @@ class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USpotLightComponent;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 UENUM()
 enum class EDroubLights : uint8 { Off, Low, High, Auto };
@@ -34,6 +35,21 @@ public:
 	void CycleCamera();
 	bool AreHeadlightsOn(bool bDark) const { return Lights == EDroubLights::Low || Lights == EDroubLights::High || (Lights == EDroubLights::Auto && bDark); }
 
+	/** Mouse, stick and look keys, in degrees. Looking never steers. */
+	void Look(float YawDelta, float PitchDelta, float Dt, bool bRecenter, bool bLookBack);
+	/** True when a standing person fits beside that door. Ground receives the spot in metres. */
+	bool DoorSpot(int32 Side, FVector& Ground) const;
+	/** Behind the boot, in metres. */
+	FVector BootSpot() const;
+	void SetOccupied(bool bInside);
+	void SetPlate(const FString& Text);
+	/** Seconds before the view swings back while driving. 0 = never. */
+	float RecenterDelay = 2.5f;
+	float ChaseDistance = 1.f;
+	/** Speed lost into an obstacle during the last step, m/s. */
+	double LastImpact = 0;
+
+	droub::Indicators Signals;
 	TUniquePtr<droub::VehicleSim> Sim;
 	EDroubLights Lights = EDroubLights::Auto;
 	EDroubCamera CameraMode = EDroubCamera::Chase;
@@ -56,8 +72,18 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> CylinderMesh;
 
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SignalMat[2];
+	UPROPERTY() TObjectPtr<USceneComponent> Driver;
+	UPROPERTY() TObjectPtr<USceneComponent> DriverHead;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SteeringWheel;
+	UPROPERTY() TArray<TObjectPtr<UTextRenderComponent>> Plates;
+	UPROPERTY() TObjectPtr<UStaticMesh> SphereMesh;
+
+	float LookYaw = 0, LookPitch = 0, LookIdle = 0;
+	bool bBack = false, bOccupied = false;
 	bool bPlayer = false;
-	double WheelSpin = 0;
+	FVector EyeSpot = FVector::ZeroVector;
+	double WheelSpin = 0, LastYaw = 0;
 	FVector CameraPos = FVector::ZeroVector;
 	bool bCameraReady = false;
 	double BodyLength = 4;

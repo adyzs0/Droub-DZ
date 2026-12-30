@@ -6,6 +6,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "ProceduralMeshComponent.h"
@@ -20,6 +21,8 @@ ADroubCar::ADroubCar()
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	SphereMesh = Sphere.Object;
 	CubeMesh = Cube.Object;
 	CylinderMesh = Cylinder.Object;
 
@@ -29,6 +32,7 @@ ADroubCar::ADroubCar()
 	Box->SetCollisionResponseToAllChannels(ECR_Ignore);
 	Box->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 	Box->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
+	Box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);  // people walk around a parked car
 	SetRootComponent(Box);
 
 	Shell = CreateDefaultSubobject<USceneComponent>(TEXT("Shell"));
@@ -68,6 +72,9 @@ namespace
 		const FString B = UTF8_TO_TCHAR(S.body);
 		const double W = S.wheelbase;
 		const double C = S.wheelRadius * 0.62;
+		if (B == TEXT("hatch4"))    return {W + 1.25, 0.90, 0.80, 0.98, 1.55, 0.01, 0.06, 0.55, 0.70, C, false};
+		if (B == TEXT("classic4"))  return {W + 1.75, 0.92, 0.80, 0.82, 1.46, 0.17, 0.29, 0.53, 0.69, C, false};
+		if (B == TEXT("raised"))    return {W + 1.48, 1.00, 0.82, 1.03, 1.57, 0.01, 0.09, 0.53, 0.72, C + 0.07, false};
 		if (B == TEXT("hatch"))     return {W + 1.45, 0.92, 0.72, 0.95, 1.45, 0.01, 0.10, 0.52, 0.72, C, false};
 		if (B == TEXT("micro"))     return {W + 1.05, 0.92, 0.78, 0.95, 1.46, 0.02, 0.08, 0.60, 0.82, C, false};
 		if (B == TEXT("coupe"))     return {W + 1.60, 0.88, 0.68, 0.90, 1.32, 0.10, 0.26, 0.48, 0.68, C, false};
@@ -146,6 +153,7 @@ void ADroubCar::BuildBody(const VehicleSpec& S, const FLinearColor& Paint)
 	ReverseMat = DroubMat::Make(this, TEXT("Emissive"), FLinearColor(0.5f, 0.5f, 0.5f));
 
 	const double Rear = X(0) - 0.01, Front = X(1);
+	for (int32 i = 0; i < 2; ++i) { SignalMat[i] = DroubMat::Make(this, TEXT("Emissive"), FLinearColor(0.45f, 0.16f, 0.01f)); }
 	AddBox(FVector(Rear + 0.02, 0, Base + F.Clearance + 0.12), FVector(0.10, HalfW * 1.7, 0.22), Dark);     // rear diffuser
 	AddBox(FVector(Front - 0.03, 0, Base + F.Clearance + 0.10), FVector(0.10, HalfW * 1.6, 0.18), Dark);     // front lip
 	AddBox(FVector(Rear - 0.005, 0, Base + F.Tail * 0.66), FVector(0.03, 0.46, 0.11), Plate);
@@ -154,12 +162,65 @@ void ADroubCar::BuildBody(const VehicleSpec& S, const FLinearColor& Paint)
 		AddBox(FVector(Rear + 0.01, Side * HalfW * 0.68, Base + F.Tail - 0.22), FVector(0.05, HalfW * 0.42, 0.11), BrakeMat);
 		AddBox(FVector(Rear, Side * HalfW * 0.36, Base + F.Tail - 0.22), FVector(0.05, HalfW * 0.14, 0.09), ReverseMat);
 		AddBox(FVector(Front - 0.05, Side * HalfW * 0.62, Base + F.Nose - 0.20), FVector(0.08, HalfW * 0.36, 0.10), LampMat);
+		UMaterialInstanceDynamic* Amber = SignalMat[Side > 0 ? 1 : 0];
+		AddBox(FVector(Rear + 0.01, Side * HalfW * 0.90, Base + F.Tail - 0.22), FVector(0.06, HalfW * 0.10, 0.11), Amber);
+		AddBox(FVector(Front - 0.07, Side * HalfW * 0.82, Base + F.Nose - 0.20), FVector(0.08, HalfW * 0.09, 0.09), Amber);
+		AddBox(FVector(X(F.FrontBase) + 0.10, Side * (HalfW + 0.005), Belt - 0.16), FVector(0.09, 0.02, 0.04), Amber);  // side repeater
 		AddBox(FVector(X(F.FrontBase) - 0.18, Side * (HalfW + 0.09), Belt + 0.05), FVector(0.12, 0.17, 0.11), Dark);  // mirrors
 		for (const double Pipe : {0.50, 0.62})
 		{
 			AddBox(FVector(Rear - 0.02, Side * HalfW * Pipe, Base + F.Clearance + 0.10), FVector(0.10, 0.07, 0.06), Metal);
 		}
 	}
+	// Plates front and rear, a dashboard, a steering wheel and a seated driver.
+	for (const bool bRear : {true, false})
+	{
+		if (!bRear) { AddBox(FVector(Front + 0.02, 0, Base + F.Clearance + 0.26), FVector(0.03, 0.46, 0.11), Plate); }
+		UTextRenderComponent* Text = NewObject<UTextRenderComponent>(this);
+		Text->SetupAttachment(Shell);
+		Text->SetRelativeLocationAndRotation(FVector(bRear ? Rear - 0.025 : Front + 0.04, 0, bRear ? Base + F.Tail * 0.66 : Base + F.Clearance + 0.26) * 100.0, FRotator(0, bRear ? 180 : 0, 0));
+		Text->SetHorizontalAlignment(EHTA_Center);
+		Text->SetVerticalAlignment(EVRTA_TextCenter);
+		Text->SetWorldSize(7.5f);
+		Text->SetTextRenderColor(FColor(8, 8, 10));
+		Text->RegisterComponent();
+		Plates.Add(Text);
+	}
+	const double SeatX = X((F.FrontRoof + F.RearRoof) / 2) + 0.35, SeatY = -HalfW * 0.42;
+	AddBox(FVector(X(F.FrontBase) - 0.30, 0, Belt - 0.12), FVector(0.34, HalfW * 1.6, 0.20), Dark);
+	SteeringWheel = NewObject<UStaticMeshComponent>(this);
+	SteeringWheel->SetStaticMesh(CylinderMesh);
+	SteeringWheel->SetMaterial(0, Dark);
+	SteeringWheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SteeringWheel->SetupAttachment(Shell);
+	SteeringWheel->SetRelativeLocation(FVector(SeatX + 0.42, SeatY, Belt + 0.02) * 100.0);
+	SteeringWheel->SetRelativeScale3D(FVector(0.36, 0.36, 0.025));
+	SteeringWheel->RegisterComponent();
+	Driver = NewObject<USceneComponent>(this);
+	Driver->SetupAttachment(Shell);
+	Driver->RegisterComponent();
+	DriverHead = NewObject<USceneComponent>(this);
+	DriverHead->SetupAttachment(Driver);
+	DriverHead->RegisterComponent();
+	const auto Limb = [&](USceneComponent* To, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(Mesh);
+		C->SetMaterial(0, DroubMat::Make(this, TEXT("Plaster"), Colour));
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetupAttachment(To);
+		C->SetRelativeLocation(At * 100.0);
+		C->SetRelativeScale3D(Size);
+		C->RegisterComponent();
+	};
+	const FLinearColor Skin(0.42f, 0.25f, 0.16f), Shirt(0.05f, 0.20f, 0.13f);
+	const double Seat = FMath::Max(Belt - 0.42, Base + F.Clearance + 0.12);
+	Limb(Driver, CubeMesh, FVector(SeatX, SeatY, Seat + 0.30), FVector(0.24, 0.40, 0.56), Shirt);
+	Limb(Driver, CubeMesh, FVector(SeatX + 0.25, SeatY, Seat + 0.02), FVector(0.50, 0.34, 0.15), FLinearColor(0.03f, 0.04f, 0.08f));
+	for (const double K : {-0.15, 0.15}) { Limb(Driver, CubeMesh, FVector(SeatX + 0.24, SeatY + K, Belt - 0.02), FVector(0.40, 0.08, 0.08), Skin); }
+	Limb(DriverHead, SphereMesh, FVector(SeatX + 0.02, SeatY, Seat + 0.74), FVector(0.20, 0.18, 0.25), Skin);
+	EyeSpot = FVector(SeatX + 0.12, SeatY, FMath::Min(Seat + 0.76, Base + F.Roof - 0.14));
+	SetOccupied(false);
 	const FString Kind = UTF8_TO_TCHAR(S.body);
 	if (Kind == TEXT("hatch") || Kind == TEXT("wagon"))
 	{
@@ -217,9 +278,7 @@ void ADroubCar::Setup(const VehicleSpec& Spec, const FLinearColor& Paint, bool b
 	Sim = MakeUnique<VehicleSim>(Spec);
 	BuildBody(Spec, Paint);
 	Box->SetBoxExtent(FVector(BodyLength * 50.0, (Spec.track / 2 + 0.10) * 100.0, 38.0));
-	const FString B = UTF8_TO_TCHAR(Spec.body);
-	const int32 Cyl = B == TEXT("muscle") || Spec.torque > 540 ? 8 : (B == TEXT("super") || B == TEXT("gt") ? 12 : Spec.torque > 270 && Spec.turboBar == 0 ? 6 : 4);
-	Audio->Synth.p.cylinders = Cyl;
+	Audio->Synth.p.cylinders = Spec.cylinders;
 	Audio->bAllowSpatialization = !bPlayer;
 	Audio->Initialize();
 	Audio->SetVolumeMultiplier(bPlayer ? 0.8f : 0.35f);
@@ -230,6 +289,7 @@ void ADroubCar::PlaceOnGround(const Vec3& Ground, double Yaw)
 {
 	Sim->place(Ground, Yaw);
 	SetActorLocationAndRotation(FVector(Sim->pos.x, Sim->pos.y, Sim->pos.z) * 100.0, FRotator(0, FMath::RadiansToDegrees(Yaw), 0), false, nullptr, ETeleportType::TeleportPhysics);
+	LastYaw = Yaw;
 	bCameraReady = false;
 }
 
@@ -248,6 +308,8 @@ void ADroubCar::SampleGround(GroundSample (&Out)[4]) const
 			Out[i].z = Hit.ImpactPoint.Z / 100.0;
 			const UPrimitiveComponent* C = Hit.GetComponent();
 			if (C && C->ComponentHasTag(TEXT("Grass"))) { Out[i].surface = Surface::Grass; }
+			else if (C && C->ComponentHasTag(TEXT("Dirt"))) { Out[i].surface = Surface::Dirt; }
+			else if (C && C->ComponentHasTag(TEXT("Sand"))) { Out[i].surface = Surface::Sand; }
 			else if (C && C->ComponentHasTag(TEXT("Gravel"))) { Out[i].surface = Surface::Gravel; }
 		}
 		else
@@ -264,6 +326,11 @@ void ADroubCar::StepCar(float Dt, const Inputs& In, double Wetness)
 	SampleGround(Ground);
 	Sim->step(Dt, In, Ground, Wetness);
 
+	const double YawBefore = LastYaw;
+	LastYaw = Sim->yaw;
+	Signals.step(Dt, Sim->steerAngle / 0.6, wrapAngle(Sim->yaw - YawBefore));
+	LastImpact = 0;
+
 	const FRotator Rot(FMath::RadiansToDegrees(Sim->pitch), FMath::RadiansToDegrees(Sim->yaw), FMath::RadiansToDegrees(Sim->roll));
 	const FVector Target = FVector(Sim->pos.x, Sim->pos.y, Sim->pos.z) * 100.0;
 	FHitResult Hit;
@@ -275,7 +342,7 @@ void ADroubCar::StepCar(float Dt, const Inputs& In, double Wetness)
 		if (N.Normalize())
 		{
 			const Vec3 Before = Sim->velocity();
-			Sim->collide({N.X, N.Y, 0});
+			LastImpact = Sim->collide({N.X, N.Y, 0});
 			if (ADroubCar* Other = Cast<ADroubCar>(Hit.GetActor()))
 			{
 				if (Other->Sim)
@@ -341,6 +408,13 @@ void ADroubCar::UpdateVisuals(float Dt, bool bDark, bool bHighBeamHeld, bool bIn
 	const bool bBrake = S.brakeUsed > 0.05;
 	BrakeMat->SetScalarParameterValue(TEXT("Emissive"), bBrake ? 30.f : bLow ? 5.f : 0.f);
 	BrakeMat->SetVectorParameterValue(TEXT("Color"), bBrake ? FLinearColor(1.f, 0.02f, 0.01f) : FLinearColor(0.30f, 0.006f, 0.006f));
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const bool bOn = Signals.lit(i ? 1 : -1);
+		SignalMat[i]->SetScalarParameterValue(TEXT("Emissive"), bOn ? 28.f : 0.f);
+		SignalMat[i]->SetVectorParameterValue(TEXT("Color"), bOn ? FLinearColor(1.f, 0.42f, 0.02f) : FLinearColor(0.45f, 0.16f, 0.01f));
+	}
+	SteeringWheel->SetRelativeRotation(FQuat(FVector::RightVector, -1.1) * FQuat(FVector::UpVector, S.steerAngle * 9.0));
 	ReverseMat->SetScalarParameterValue(TEXT("Emissive"), S.reversing() ? 15.f : 0.f);
 
 	AudioParams& P = Audio->Synth.p;
@@ -353,7 +427,15 @@ void ADroubCar::UpdateVisuals(float Dt, bool bDark, bool bHighBeamHeld, bool bIn
 	P.muffle = bPlayer && CameraMode == EDroubCamera::Cockpit ? 1.f : 0.f;
 	if (S.blowOff) { P.blow = true; }
 
-	if (!bPlayer) { return; }
+	if (!bPlayer || !bOccupied) { return; }
+	DriverHead->SetVisibility(CameraMode != EDroubCamera::Cockpit, true);  // the eyes sit where the head is
+	LookIdle += Dt;
+	if (RecenterDelay > 0 && LookIdle > RecenterDelay && S.speed() > 2)
+	{
+		LookYaw = FMath::FInterpTo(LookYaw, 0.f, Dt, 3.f);
+		LookPitch = FMath::FInterpTo(LookPitch, 0.f, Dt, 3.f);
+	}
+	const float ViewYaw = LookYaw + (bBack ? 180.f : 0.f);
 	const double Kmh = S.speedKmh();
 	const FVector Fwd(FMath::Cos(S.yaw), FMath::Sin(S.yaw), 0);
 	const FVector At = GetActorLocation();
@@ -363,22 +445,73 @@ void ADroubCar::UpdateVisuals(float Dt, bool bDark, bool bHighBeamHeld, bool bIn
 		// Low and close behind the car; it falls back and widens a little with speed.
 		const FVector Vel(S.velocity().x, S.velocity().y, 0);
 		const FVector Dir = (Fwd * 0.75 + Vel.GetSafeNormal() * (Kmh > 15 && !S.reversing() ? 0.25 : 0.0)).GetSafeNormal();
-		const FVector Want = At - Dir * (BodyLength * 50 + 285 + Kmh * 0.35) + FVector(0, 0, 128);
+		const FQuat Orbit(FVector::UpVector, FMath::DegreesToRadians(ViewYaw));
+		const double Distance = (BodyLength * 50 + 285 + Kmh * 0.35) * ChaseDistance;
+		const FVector Want = At - Orbit.RotateVector(Dir) * Distance + FVector(0, 0, 128 - LookPitch * 6.0);
 		CameraPos = bCameraReady ? FMath::VInterpTo(CameraPos + Vel * 100 * Dt, Want, Dt, 9.f) : Want;
 		FHitResult Hit;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(DroubCamera), false, this);
 		if (GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 90), CameraPos, FCollisionObjectQueryParams(ECC_WorldStatic), Q)) { CameraPos = Hit.ImpactPoint + Hit.ImpactNormal * 15; }
-		const FVector Look = At + Fwd * 350 + FVector(0, 0, 55);
-		Camera->SetWorldLocationAndRotation(CameraPos, (Look - CameraPos).Rotation());
+		const FVector Aim = At + Orbit.RotateVector(Fwd) * 350 + FVector(0, 0, 55 + LookPitch * 2.0);
+		Camera->SetWorldLocationAndRotation(CameraPos, (Aim - CameraPos).Rotation());
 	}
 	else
 	{
 		const FQuat Q = GetActorQuat();
 		const FVector Local = CameraMode == EDroubCamera::Hood ? FVector(Nose * 45, 0, (RoofZ - 0.25) * 100)
 			: CameraMode == EDroubCamera::Bumper ? FVector(Nose * 100 + 5, 0, -5)
-			: FVector(-15, -34, (RoofZ - 0.28) * 100);
-		Camera->SetWorldLocationAndRotation(At + Q.RotateVector(Local), Q);
+			: EyeSpot * 100.0;
+		// Shoulders limit how far the head turns; the held rear glance goes through the back window.
+		const float Turn = CameraMode == EDroubCamera::Cockpit && !bBack ? FMath::Clamp(LookYaw, -125.f, 125.f) : ViewYaw;
+		const FQuat Head = Q * FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn)) * FQuat(FVector::RightVector, -FMath::DegreesToRadians(FMath::Clamp(LookPitch, -45.f, 40.f)));
+		Camera->SetWorldLocationAndRotation(At + Q.RotateVector(Local), Head);
 	}
 	bCameraReady = true;
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, 78.f + FMath::Clamp(static_cast<float>(Kmh) * 0.09f, 0.f, 18.f), Dt, 4.f));
+}
+
+
+void ADroubCar::Look(float YawDelta, float PitchDelta, float Dt, bool bRecenter, bool bLookBack)
+{
+	bBack = bLookBack;
+	if (FMath::Abs(YawDelta) + FMath::Abs(PitchDelta) > 0.01f) { LookIdle = 0; }
+	LookYaw = static_cast<float>(FMath::Fmod(LookYaw + YawDelta + 540.f, 360.f)) - 180.f;
+	if (LookYaw < -180.f) { LookYaw += 360.f; }
+	LookPitch = FMath::Clamp(LookPitch + PitchDelta, -45.f, 40.f);
+	if (bRecenter) { LookYaw = LookPitch = 0; }
+}
+
+bool ADroubCar::DoorSpot(int32 Side, FVector& Ground) const
+{
+	if (!Sim) { return false; }
+	const VehicleSim& S = *Sim;
+	const Vec3 P = S.pos + S.forward() * (S.spec().wheelbase * 0.1) + S.right() * (Side * (S.spec().track / 2 + 0.75));
+	const FVector From(P.x * 100, P.y * 100, S.pos.z * 100 + 40);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DroubDoor), false, this);
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByObjectType(Hit, From, From - FVector(0, 0, 220), FCollisionObjectQueryParams(ECC_WorldStatic), Q)) { return false; }
+	const UPrimitiveComponent* C = Hit.GetComponent();
+	if ((C && C->ComponentHasTag(TEXT("Sea"))) || FMath::Abs(Hit.ImpactPoint.Z / 100.0 - (S.pos.z - S.restHeight())) > 0.6) { return false; }
+	Ground = Hit.ImpactPoint / 100.0;
+	return !GetWorld()->OverlapBlockingTestByChannel(Hit.ImpactPoint + FVector(0, 0, 98), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(30.f, 88.f), Q);
+}
+
+FVector ADroubCar::BootSpot() const
+{
+	const VehicleSim& S = *Sim;
+	const Vec3 P = S.pos - S.forward() * (BodyLength / 2 + 0.4 - S.spec().wheelbase * (0.5 - S.spec().frontShare));
+	return FVector(P.x, P.y, S.pos.z - S.restHeight());
+}
+
+void ADroubCar::SetOccupied(bool bInside)
+{
+	bOccupied = bInside;
+	Driver->SetVisibility(bInside, true);
+	bCameraReady = false;
+	LookYaw = LookPitch = 0;
+}
+
+void ADroubCar::SetPlate(const FString& Text)
+{
+	for (UTextRenderComponent* P : Plates) { P->SetText(FText::FromString(Text)); }
 }
