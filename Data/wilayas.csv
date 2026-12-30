@@ -1,70 +1,70 @@
-code,name_ar,name_fr,search_aliases,package,build_status
-01,أدرار,Adrar,,DZ_MAP_FULL,not_started
-02,الشلف,Chlef,,DZ_MAP_FULL,not_started
-03,الأغواط,Laghouat,,DZ_MAP_FULL,not_started
-04,أم البواقي,Oum El Bouaghi,,DZ_MAP_FULL,not_started
-05,باتنة,Batna,,DZ_MAP_FULL,not_started
-06,بجاية,Bejaia,,DZ_MAP_FULL,not_started
-07,بسكرة,Biskra,,DZ_MAP_FULL,not_started
-08,بشار,Bechar,,DZ_MAP_FULL,not_started
-09,البليدة,Blida,,DZ_MAP_FULL,not_started
-10,البويرة,Bouira,,FREE,in_progress
-11,تمنراست,Tamanrasset,,DZ_MAP_FULL,not_started
-12,تبسة,Tebessa,,DZ_MAP_FULL,not_started
-13,تلمسان,Tlemcen,,DZ_MAP_FULL,not_started
-14,تيارت,Tiaret,,DZ_MAP_FULL,not_started
-15,تيزي وزو,Tizi Ouzou,,DZ_MAP_FULL,not_started
-16,الجزائر,Alger,,DZ_MAP_FULL,not_started
-17,الجلفة,Djelfa,,DZ_MAP_FULL,not_started
-18,جيجل,Jijel,,DZ_MAP_FULL,not_started
-19,سطيف,Setif,,DZ_MAP_FULL,not_started
-20,سعيدة,Saida,,DZ_MAP_FULL,not_started
-21,سكيكدة,Skikda,,DZ_MAP_FULL,not_started
-22,سيدي بلعباس,Sidi Bel Abbes,,DZ_MAP_FULL,not_started
-23,عنابة,Annaba,,DZ_MAP_FULL,not_started
-24,قالمة,Guelma,,DZ_MAP_FULL,not_started
-25,قسنطينة,Constantine,,DZ_MAP_FULL,not_started
-26,المدية,Medea,,DZ_MAP_FULL,not_started
-27,مستغانم,Mostaganem,,DZ_MAP_FULL,not_started
-28,المسيلة,M'Sila,,DZ_MAP_FULL,not_started
-29,معسكر,Mascara,,DZ_MAP_FULL,not_started
-30,ورقلة,Ouargla,,DZ_MAP_FULL,not_started
-31,وهران,Oran,,DZ_MAP_FULL,not_started
-32,البيض,El Bayadh,,DZ_MAP_FULL,not_started
-33,إليزي,Illizi,,DZ_MAP_FULL,not_started
-34,برج بوعريريج,Bordj Bou Arreridj,,DZ_MAP_FULL,not_started
-35,بومرداس,Boumerdes,,DZ_MAP_FULL,not_started
-36,الطارف,El Tarf,,DZ_MAP_FULL,not_started
-37,تندوف,Tindouf,,DZ_MAP_FULL,not_started
-38,تيسمسيلت,Tissemsilt,,DZ_MAP_FULL,not_started
-39,الوادي,El Oued,,DZ_MAP_FULL,not_started
-40,خنشلة,Khenchela,,DZ_MAP_FULL,not_started
-41,سوق أهراس,Souk Ahras,,DZ_MAP_FULL,not_started
-42,تيبازة,Tipaza,,DZ_MAP_FULL,not_started
-43,ميلة,Mila,,DZ_MAP_FULL,not_started
-44,عين الدفلى,Ain Defla,,DZ_MAP_FULL,not_started
-45,النعامة,Naama,,DZ_MAP_FULL,not_started
-46,عين تموشنت,Ain Temouchent,,DZ_MAP_FULL,not_started
-47,غرداية,Ghardaia,,DZ_MAP_FULL,not_started
-48,غليزان,Relizane,,DZ_MAP_FULL,not_started
-49,تيميمون,Timimoun,,DZ_MAP_FULL,not_started
-50,برج باجي مختار,Bordj Badji Mokhtar,,DZ_MAP_FULL,not_started
-51,أولاد جلال,Ouled Djellal,,DZ_MAP_FULL,not_started
-52,بني عباس,Beni Abbes,,DZ_MAP_FULL,not_started
-53,إن صالح,In Salah,عين صالح,DZ_MAP_FULL,not_started
-54,إن قزام,In Guezzam,عين قزام,DZ_MAP_FULL,not_started
-55,توقرت,Touggourt,تقرت,DZ_MAP_FULL,not_started
-56,جانت,Djanet,,DZ_MAP_FULL,not_started
-57,المغير,El M'Ghair,,DZ_MAP_FULL,not_started
-58,المنيعة,El Meniaa,,DZ_MAP_FULL,not_started
-59,أفلو,Aflou,,DZ_MAP_FULL,not_started
-60,بريكة,Barika,,DZ_MAP_FULL,not_started
-61,القنطرة,El Kantara,,DZ_MAP_FULL,not_started
-62,بئر العاتر,Bir El Ater,,DZ_MAP_FULL,not_started
-63,العريشة,El Aricha,,DZ_MAP_FULL,not_started
-64,قصر الشلالة,Ksar Chellala,,DZ_MAP_FULL,not_started
-65,عين وسارة,Ain Oussera,,DZ_MAP_FULL,not_started
-66,مسعد,Messaad,,DZ_MAP_FULL,not_started
-67,قصر البخاري,Ksar El Boukhari,,DZ_MAP_FULL,not_started
-68,بوسعادة,Bou Saada,,DZ_MAP_FULL,not_started
-69,الأبيض سيدي الشيخ,El Abiodh Sidi Cheikh,,DZ_MAP_FULL,not_started
+code,name_ar,name_fr,search_aliases,status
+01,أدرار,Adrar,,soon
+02,الشلف,Chlef,,soon
+03,الأغواط,Laghouat,,soon
+04,أم البواقي,Oum El Bouaghi,,soon
+05,باتنة,Batna,,soon
+06,بجاية,Bejaia,,soon
+07,بسكرة,Biskra,,soon
+08,بشار,Bechar,,soon
+09,البليدة,Blida,,soon
+10,البويرة,Bouira,,soon
+11,تمنراست,Tamanrasset,,soon
+12,تبسة,Tebessa,,soon
+13,تلمسان,Tlemcen,,soon
+14,تيارت,Tiaret,,soon
+15,تيزي وزو,Tizi Ouzou,,soon
+16,الجزائر,Alger,,playable
+17,الجلفة,Djelfa,,soon
+18,جيجل,Jijel,,soon
+19,سطيف,Setif,,soon
+20,سعيدة,Saida,,soon
+21,سكيكدة,Skikda,,soon
+22,سيدي بلعباس,Sidi Bel Abbes,,soon
+23,عنابة,Annaba,,soon
+24,قالمة,Guelma,,soon
+25,قسنطينة,Constantine,,soon
+26,المدية,Medea,,soon
+27,مستغانم,Mostaganem,,soon
+28,المسيلة,M'Sila,,soon
+29,معسكر,Mascara,,soon
+30,ورقلة,Ouargla,,soon
+31,وهران,Oran,,soon
+32,البيض,El Bayadh,,soon
+33,إليزي,Illizi,,soon
+34,برج بوعريريج,Bordj Bou Arreridj,,soon
+35,بومرداس,Boumerdes,,soon
+36,الطارف,El Tarf,,soon
+37,تندوف,Tindouf,,soon
+38,تيسمسيلت,Tissemsilt,,soon
+39,الوادي,El Oued,,soon
+40,خنشلة,Khenchela,,soon
+41,سوق أهراس,Souk Ahras,,soon
+42,تيبازة,Tipaza,,soon
+43,ميلة,Mila,,soon
+44,عين الدفلى,Ain Defla,,soon
+45,النعامة,Naama,,soon
+46,عين تموشنت,Ain Temouchent,,soon
+47,غرداية,Ghardaia,,soon
+48,غليزان,Relizane,,soon
+49,تيميمون,Timimoun,,soon
+50,برج باجي مختار,Bordj Badji Mokhtar,,soon
+51,أولاد جلال,Ouled Djellal,,soon
+52,بني عباس,Beni Abbes,,soon
+53,إن صالح,In Salah,عين صالح,soon
+54,إن قزام,In Guezzam,عين قزام,soon
+55,توقرت,Touggourt,تقرت,soon
+56,جانت,Djanet,,soon
+57,المغير,El M'Ghair,,soon
+58,المنيعة,El Meniaa,,soon
+59,أفلو,Aflou,,soon
+60,بريكة,Barika,,soon
+61,القنطرة,El Kantara,,soon
+62,بئر العاتر,Bir El Ater,,soon
+63,العريشة,El Aricha,,soon
+64,قصر الشلالة,Ksar Chellala,,soon
+65,عين وسارة,Ain Oussera,,soon
+66,مسعد,Messaad,,soon
+67,قصر البخاري,Ksar El Boukhari,,soon
+68,بوسعادة,Bou Saada,,soon
+69,الأبيض سيدي الشيخ,El Abiodh Sidi Cheikh,,soon

@@ -1,10 +1,5 @@
 #pragma once
-// Races, rivals, ownership, unlocks, signature events and saves.
-#include <cstdio>
-#include <cstdlib>
-#include <map>
-#include <set>
-#include <sstream>
+// Races, rivals and signature events.
 #include "DroubCore.h"
 #include "DroubVehicle.h"
 #include "DroubWorld.h"
@@ -186,145 +181,9 @@ class AiDriver {
   double lane_ = 0, stuck_ = 0;
 };
 
-// ---- Packs. Prices are integer US cents.
-struct Product { const char* sku; const char* nameAr; int cents; };
-inline constexpr Product kMapPack{"DZ_MAP_FULL", "خريطة الجزائر كاملة", 50};
-inline constexpr Product kCarPack{"DZ_CARS", "باك السيارات الجزائرية", 50};
-
-struct Ownership {
-  bool map = false, cars = false;
-  bool wilayaOpen(int code) const { return code == 10 || (map && code >= 1 && code <= 69); }
-  int wilayaCount() const { int n = 0; for (const WilayaInfo& w : kWilayas) n += wilayaOpen(w.code); return n; }
-  int selectableCars() const { int n = 0; for (const VehicleSpec& v : kVehicles) n += v.code[0] == 'F' || cars; return n; }
-};
-
-// Test catalogue: no money, no network. A real storefront implements the same three calls.
-class TestStore {
- public:
-  Ownership owned;
-  int chargedCents = 0;
-  bool purchase(const std::string& sku, bool confirmed) {
-    bool* slot = sku == kMapPack.sku ? &owned.map : sku == kCarPack.sku ? &owned.cars : nullptr;
-    if (!slot || !confirmed || *slot) return false;
-    *slot = true;
-    chargedCents += sku == kMapPack.sku ? kMapPack.cents : kCarPack.cents;
-    return true;
-  }
-  Ownership restore() const { return owned; }
-};
-
 inline const VehicleSpec* findVehicle(const std::string& code) {
   for (const VehicleSpec& v : kVehicles) if (code == v.code) return &v;
   return nullptr;
-}
-
-// ---- Save, version 2. Reads version 1 files written by droub::Save.
-struct Profile {
-  std::string car = "F01", weather = "clear";
-  int credits = 0, reputation = 0;
-  double minutes = 18 * 60, wetness = 0;
-  bool hasPosition = false, engineOn = false;
-  Vec3 pos; double yaw = 0;
-  std::set<std::string> eventsWon, viewpoints;
-  int coupeStage = 0;                                   // 0 unknown, 1 found, 2..4 repairs, 4 = done
-  bool flashHintShown = false;
-  std::map<std::string, std::string> setup;             // "F01.engine" -> "2"
-  std::map<std::string, double> records;                // event id -> best seconds
-  std::map<std::string, std::string> unknown;           // keys from newer versions survive
-
-  bool earned(const VehicleSpec& v) const {
-    const std::string u = v.unlock;
-    if (u == "starter") return true;
-    if (u.rfind("event:", 0) == 0) return eventsWon.count(u.substr(6)) > 0;
-    if (u == "coupe") return coupeStage >= 4;
-    if (u == "viewpoints:3") return viewpoints.size() >= 3;
-    return false;
-  }
-  bool available(const VehicleSpec& v, const Ownership& o) const { return v.code[0] == 'P' ? o.cars : earned(v); }
-  int availableCount(const Ownership& o) const { int n = 0; for (const VehicleSpec& v : kVehicles) n += available(v, o); return n; }
-
-  static uint32_t checksum(const std::string& s) { uint32_t h = 2166136261u; for (unsigned char ch : s) { h ^= ch; h *= 16777619u; } return h; }
-  std::string toText() const {
-    std::ostringstream o;
-    o.precision(10);
-    o << "car=" << car << "\nweather=" << weather << "\ncredits=" << credits << "\nreputation=" << reputation
-      << "\nminutes=" << minutes << "\nwetness=" << wetness << "\nengine=" << engineOn
-      << "\ncoupe=" << coupeStage << "\nflashhint=" << flashHintShown << '\n';
-    if (hasPosition) o << "pos=" << pos.x << ' ' << pos.y << ' ' << pos.z << ' ' << yaw << '\n';
-    for (const auto& e : eventsWon) o << "won." << e << "=1\n";
-    for (const auto& e : viewpoints) o << "view." << e << "=1\n";
-    for (const auto& e : setup) o << "setup." << e.first << '=' << e.second << '\n';
-    for (const auto& e : records) o << "record." << e.first << '=' << e.second << '\n';
-    for (const auto& e : unknown) o << e.first << '=' << e.second << '\n';
-    const std::string body = o.str();
-    return "DROUB2 " + std::to_string(checksum(body)) + "\n" + body;
-  }
-  bool fromText(const std::string& text) {
-    Profile p;
-    if (text.rfind("DROUB2 ", 0) != 0) {                // version 1: "car weather credits minutes"
-      std::istringstream f(text);
-      int m = 0;
-      if (!(f >> p.car >> p.weather >> p.credits >> m) || !findVehicle(p.car)) return false;
-      p.minutes = m;
-      *this = p;
-      return true;
-    }
-    const size_t nl = text.find('\n');
-    if (nl == std::string::npos) return false;
-    const std::string body = text.substr(nl + 1);
-    if (std::strtoul(text.c_str() + 7, nullptr, 10) != checksum(body)) return false;
-    std::istringstream lines(body);
-    for (std::string l; std::getline(lines, l);) {
-      const size_t eq = l.find('=');
-      if (eq == std::string::npos) continue;
-      const std::string key = l.substr(0, eq), val = l.substr(eq + 1);
-      const double num = std::strtod(val.c_str(), nullptr);
-      const size_t dotAt = key.find('.');
-      const std::string group = key.substr(0, dotAt), rest = dotAt == std::string::npos ? "" : key.substr(dotAt + 1);
-      if (key == "car") p.car = val;
-      else if (key == "weather") p.weather = val;
-      else if (key == "credits") p.credits = static_cast<int>(num);
-      else if (key == "reputation") p.reputation = static_cast<int>(num);
-      else if (key == "minutes") p.minutes = num;
-      else if (key == "wetness") p.wetness = num;
-      else if (key == "engine") p.engineOn = num != 0;
-      else if (key == "coupe") p.coupeStage = static_cast<int>(num);
-      else if (key == "flashhint") p.flashHintShown = num != 0;
-      else if (key == "pos") { std::istringstream v(val); p.hasPosition = static_cast<bool>(v >> p.pos.x >> p.pos.y >> p.pos.z >> p.yaw); }
-      else if (group == "won" && !rest.empty()) p.eventsWon.insert(rest);
-      else if (group == "view" && !rest.empty()) p.viewpoints.insert(rest);
-      else if (group == "setup" && !rest.empty()) p.setup[rest] = val;
-      else if (group == "record" && !rest.empty()) p.records[rest] = num;
-      else p.unknown[key] = val;
-    }
-    *this = p;
-    return true;
-  }
-  // Car to drive now. The preferred car stays saved while its pack is missing.
-  const VehicleSpec& usableCar(const Ownership& o) const {
-    const VehicleSpec* v = findVehicle(car);
-    return v && available(*v, o) ? *v : *findVehicle("F01");
-  }
-};
-
-inline bool readFile(const std::string& path, std::string& out) {
-  std::ifstream f(path, std::ios::binary);
-  if (!f) return false;
-  std::ostringstream s; s << f.rdbuf(); out = s.str();
-  return true;
-}
-// Writes a new file, keeps the previous one as .bak, then swaps. An interrupted save loses nothing.
-inline bool saveProfile(const Profile& p, const std::string& path) {
-  { std::ofstream f(path + ".new", std::ios::binary | std::ios::trunc); f << p.toText(); if (!f.flush()) return false; }
-  std::string old; Profile probe;
-  if (readFile(path, old) && probe.fromText(old)) { std::remove((path + ".bak").c_str()); std::rename(path.c_str(), (path + ".bak").c_str()); }
-  else std::remove(path.c_str());
-  return std::rename((path + ".new").c_str(), path.c_str()) == 0;
-}
-inline bool loadProfile(Profile& p, const std::string& path) {
-  std::string t;
-  for (const char* ext : {"", ".new", ".bak"}) if (readFile(path + ext, t) && p.fromText(t)) return true;
-  return false;
 }
 
 // ---- Two Flashes: two quick high beam taps while stopped near a parked rival at night.

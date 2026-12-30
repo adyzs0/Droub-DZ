@@ -1,0 +1,72 @@
+{
+ "downloaded": "2026-12-30",
+ "origin": [
+  36.7385,
+  3.111
+ ],
+ "ramp_slope": 0.07,
+ "ground_cell": 10,
+ "drop_ways": [],
+ "places": {
+  "garage": {
+   "at": [
+    36.73885,
+    3.1027
+   ],
+   "net": "road",
+   "ar": "ڨاراج العايلة",
+   "fr": "Garage familial",
+   "plot": [
+    9,
+    13,
+    5
+   ]
+  },
+  "bakery": {
+   "at": [
+    36.7376,
+    3.1019
+   ],
+   "net": "road",
+   "ar": "كوشة خالتي زهرة",
+   "fr": "Boulangerie Zohra",
+   "plot": [
+    9,
+    10,
+    3
+   ]
+  },
+  "family": {
+   "at": [
+    36.7364,
+    3.1062
+   ],
+   "net": "road",
+   "ar": "دار العايلة",
+   "fr": "Maison de la famille",
+   "plot": [
+    10,
+    11,
+    3
+   ]
+  },
+  "parking": {
+   "at": [
+    36.7409,
+    3.12634
+   ],
+   "net": "road",
+   "ar": "باركينغ الصابلات",
+   "fr": "Parking Les Sablettes"
+  },
+  "waterfront": {
+   "at": [
+    36.7425,
+    3.1235
+   ],
+   "net": "foot",
+   "ar": "كورنيش الصابلات",
+   "fr": "Promenade des Sablettes"
+  }
+ }
+}

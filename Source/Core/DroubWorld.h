@@ -1,20 +1,10 @@
 #pragma once
-// Roads, GPS, clock and weather.
+// Paths, a small road graph, clock and weather.
 #include <functional>
 #include <queue>
 #include "DroubTypes.h"
 
 namespace droub {
-
-// Equirectangular projection around Bouira with a documented distance compression.
-// 1 m in game = `compression` m on the ground for long links between towns.
-struct GeoTransform {
-  double lat0 = 36.375, lon0 = 3.902, compression = 8.0;
-  Vec3 toGame(double lat, double lon) const {
-    const double r = 6371000.0, d = 0.01745329252;
-    return {(lon - lon0) * d * r * std::cos(lat0 * d) / compression, -(lat - lat0) * d * r / compression, 0};
-  }
-};
 
 struct Road {
   const char* name;
@@ -38,6 +28,27 @@ inline std::vector<Vec3> sampleSpline(const std::vector<Vec3>& c, double spacing
   }
   out.push_back(c.back());
   return out;
+}
+
+// Splits a simple counter-clockwise or clockwise outline into triangles (ear clipping).
+inline std::vector<int> triangulate(const std::vector<Vec3>& p) {
+  std::vector<int> left, t;
+  const auto cross = [&](int a, int b, int c) { return (p[b].x - p[a].x) * (p[c].y - p[a].y) - (p[b].y - p[a].y) * (p[c].x - p[a].x); };
+  double area = 0;
+  for (size_t i = 0; i < p.size(); ++i) { const Vec3 &a = p[i], &b = p[(i + 1) % p.size()]; area += a.x * b.y - b.x * a.y; left.push_back(static_cast<int>(i)); }
+  if (area < 0) std::reverse(left.begin(), left.end());
+  while (left.size() > 2) {
+    bool cut = false;
+    for (size_t i = 0; i < left.size() && !cut; ++i) {
+      const int a = left[(i + left.size() - 1) % left.size()], b = left[i], c = left[(i + 1) % left.size()];
+      if (cross(a, b, c) <= 1e-9) continue;
+      bool ear = true;
+      for (int q : left) if (q != a && q != b && q != c && cross(a, b, q) >= 0 && cross(b, c, q) >= 0 && cross(c, a, q) >= 0) { ear = false; break; }
+      if (ear) { t.insert(t.end(), {a, b, c}); left.erase(left.begin() + static_cast<long>(i)); cut = true; }
+    }
+    if (!cut) break;                                       // crossed outline: keep what we have
+  }
+  return t;
 }
 
 struct GraphNode { Vec3 pos; int wilaya = 10; };
@@ -133,34 +144,9 @@ struct Path {
     return pts[i] + (pts[i + 1] - pts[i]) * ((d - s[i]) / std::max(1e-9, s[i + 1] - s[i]));
   }
   double heading(double d) const {
+    d = std::clamp(d, 0.0, length());                    // past the end the road keeps its last direction
     const Vec3 a = at(std::max(0.0, d - 1)), b = at(std::min(length(), d + 1));
     return std::atan2(b.y - a.y, b.x - a.x);
-  }
-};
-
-class Gps {
- public:
-  Path path;
-  bool active = false;
-  int target = -1, reroutes = 0;
-  double remaining = 0;
-  bool set(const RoadGraph& g, const Vec3& from, int targetNode, const std::function<bool(int)>& open) {
-    target = targetNode;
-    const std::vector<int> r = g.route(g.nearest(from), targetNode, open);
-    active = !r.empty();
-    if (!active) { remaining = 0; path.set({}); return false; }
-    std::vector<Vec3> p;
-    for (int n : r) p.push_back(g.nodes[n].pos);
-    path.set(p);
-    remaining = path.length();
-    return true;
-  }
-  void update(const RoadGraph& g, const Vec3& p, const std::function<bool(int)>& open) {
-    if (!active || path.pts.size() < 2) return;
-    double off = 0;
-    const double at = path.project(p, &off);
-    remaining = path.length() - at;
-    if (off > 30) { ++reroutes; set(g, p, target, open); }
   }
 };
 
@@ -212,40 +198,5 @@ struct Weather {
   void settle(double wet) { const WeatherKind& w = weatherById(target); rain = w.rain; cloud = w.cloud; fog = w.fog; dust = w.dust; wind = w.wind; wetness = clamp01(wet); }
 };
 inline double thunderDelay(double metres) { return metres / 343.0; }
-
-// ---- First Bouira district: garage -> underpass -> workshop courtyard -> expressway loop.
-// Layout is original art inspired by the city. It is not surveyed geography.
-struct FirstDistrict {
-  std::vector<Road> roads;
-  std::vector<std::vector<Vec3>> lines;
-  RoadGraph graph;
-  Vec3 garage{0, 0, 0}, courtyard{880, 505, 0}, underpass{583, 533, 0}, finish{250, -130, 0};
-  int garageNode = 0, courtyardNode = 0, finishNode = 0;
-  Path sprint;
-  FirstDistrict() {
-    roads.push_back({"Garage Street", {{0, 0, 0}, {180, 0, 0}, {320, 60, 0}, {430, 190, 0}, {440, 360, 0}, {520, 500, 0}, {680, 560, 0}, {780, 545, 0}, {880, 505, 0}}, 9});
-    roads.push_back({"Expressway", {{880, 505, 0}, {1080, 425, 0}, {1240, 280, 0}, {1250, 100, 0}, {1180, -80, 0}, {1030, -190, 0}, {840, -215, 0}, {640, -190, 0}, {430, -170, 0}, {250, -130, 0}}, 12});
-    roads.back().highway = true;
-    roads.push_back({"Return Road", {{250, -130, 0}, {190, -80, 0}, {180, 0, 0}}, 9});
-    roads.push_back({"Flyover", {{640, -190, 0}, {700, 0, 0}, {700, 250, 0}, {650, 420, 5.5}, {583, 533, 7.5}, {530, 700, 5}, {400, 800, 0}, {200, 700, 0}, {200, 440, 0}, {440, 360, 0}}, 8});
-    for (size_t i = 0; i < roads.size(); ++i) {
-      lines.push_back(sampleSpline(roads[i].control, 8));
-      graph.addPolyline(lines.back(), static_cast<int>(i), roads[i].wilaya);
-    }
-    garageNode = graph.nearest(garage); courtyardNode = graph.nearest(courtyard); finishNode = graph.nearest(finish);
-    sprint.set(lines[1]);
-  }
-  // Distance to the closest road edge at ground level; negative means on the road.
-  double clearance(const Vec3& p) const {
-    double best = 1e9;
-    for (size_t r = 0; r < lines.size(); ++r)
-      for (size_t i = 0; i + 1 < lines[r].size(); ++i) {
-        const Vec3 d = lines[r][i + 1] - lines[r][i];
-        const double t = clamp01(dot2(p - lines[r][i], d) / std::max(1e-9, dot2(d, d)));
-        best = std::min(best, len2(p - (lines[r][i] + d * t)) - roads[r].width / 2);
-      }
-    return best;
-  }
-};
 
 }  // namespace droub

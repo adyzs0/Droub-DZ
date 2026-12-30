@@ -1,0 +1,70 @@
+{
+ "source": "OpenStreetMap API 0.6 map call",
+ "attribution": "(c) OpenStreetMap contributors",
+ "licence": "ODbL 1.0, https://www.openstreetmap.org/copyright",
+ "downloaded": "2026-12-30",
+ "projection": "WGS 84 / UTM zone 31N, y flipped to south",
+ "origin": [
+  36.7385,
+  3.111
+ ],
+ "files": [
+  {
+   "file": "t1.osm",
+   "sha256": "f758500a7400dbef909eae38b02dd6864447ebc977475af9237932aea5e57c5f",
+   "bounds": {
+    "minlat": "36.7350000",
+    "minlon": "3.0850000",
+    "maxlat": "36.7550000",
+    "maxlon": "3.1050000"
+   }
+  },
+  {
+   "file": "t2.osm",
+   "sha256": "563ebec0b67fd47ef003a46913839e937d10824e5c5a1b91181e086800551880",
+   "bounds": {
+    "minlat": "36.7350000",
+    "minlon": "3.1050000",
+    "maxlat": "36.7550000",
+    "maxlon": "3.1250000"
+   }
+  },
+  {
+   "file": "t3.osm",
+   "sha256": "9a7890cb4bc2a409031ac76819d1fddc013d628a81375f174689b50e3e89e76d",
+   "bounds": {
+    "minlat": "36.7280000",
+    "minlon": "3.1250000",
+    "maxlat": "36.7520000",
+    "maxlon": "3.1450000"
+   }
+  }
+ ],
+ "stats": {
+  "road_km": 129.2,
+  "foot_km": 145.7,
+  "road_ways": 842,
+  "nodes": 15137,
+  "buildings": 2575,
+  "banned_turns": 17,
+  "land_runs": 679,
+  "steepest_percent": 7.0,
+  "places": {
+   "garage": {
+    "moved_m": 37.3
+   },
+   "bakery": {
+    "moved_m": 7.4
+   },
+   "family": {
+    "moved_m": 174.1
+   },
+   "parking": {
+    "moved_m": 1.1
+   },
+   "waterfront": {
+    "moved_m": 22.8
+   }
+  }
+ }
+}

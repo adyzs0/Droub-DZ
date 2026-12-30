@@ -30,6 +30,7 @@ enum class Surface { Asphalt, Gravel, Dirt, Grass, Sand };
 struct VehicleSpec {
   const char* code;
   const char* name;
+  const char* nameAr;
   const char* body;
   Drive drive;
   double mass, wheelbase, track, frontShare, cgHeight;
@@ -37,10 +38,13 @@ struct VehicleSpec {
   double gears[6];
   int gearCount;
   double dragArea, suspHz, damping, travel, maxSteerDeg, turboBar, offroad, awdFront;
-  const char* unlock;
-  const char* description;
+  int year;
+  const char* engine;
+  int cylinders;
+  bool diesel;
+  int priceDzd;
+  const char* roleAr;
 };
-struct WilayaInfo { int code; const char* nameAr; const char* nameFr; const char* aliases; };
-struct EventInfo { const char* id; int wilaya; const char* type; const char* nameEn; const char* nameAr; int reward; bool stockClass; };
+struct WilayaInfo { int code; const char* nameAr; const char* nameFr; bool playable; };
 
 }  // namespace droub
