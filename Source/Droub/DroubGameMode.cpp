@@ -9,7 +9,10 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "InputCoreTypes.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
 using namespace droub;
@@ -38,6 +41,7 @@ void ADroubGameMode::BeginPlay()
 	GetWorld()->GetGameViewport()->AddViewportWidgetContent(Hud.ToSharedRef(), 10);
 	GuideJob();
 	Open(EDroubPanel::Warning);
+	FParse::Value(FCommandLine::Get(), TEXT("DroubSmoke="), SmokeFile);
 }
 
 void ADroubGameMode::EndPlay(const EEndPlayReason::Type Reason)
@@ -517,6 +521,7 @@ void ADroubGameMode::Tick(float Dt)
 	if (!Player || !Player->Sim || !World) { return; }
 	Graphics.Tick(Dt);
 	ToastTime -= Dt;
+	if (!SmokeFile.IsEmpty()) { SmokeTest(); }
 	++FpsFrames;
 	if ((FpsTimer += Dt) >= 0.25f)                   // four honest readings per second
 	{
@@ -527,6 +532,7 @@ void ADroubGameMode::Tick(float Dt)
 	}
 	ReadKeys(Dt);
 	const bool bPaused = Panel != EDroubPanel::None;
+	if (!SmokeFile.IsEmpty() && SmokeFrame > 120 && SmokeFrame < 400) { PlayerInput.throttle = SmokeFrame < 220 ? 0.5 : 0; PlayerInput.brake = SmokeFrame < 220 ? 0 : 1; }
 	if (!bPaused) { StepWorld(Dt); }
 	if (Walker)
 	{
@@ -539,11 +545,29 @@ void ADroubGameMode::Tick(float Dt)
 	Player->UpdateVisuals(bPaused ? 0.f : Dt, Clock.lampsOn() || Weather.fog > 0.5, bHighBeam && !Walker, false);
 }
 
-FString ADroubGameMode::SavePath() const { return FPaths::ProjectSavedDir() / TEXT("SaveGames/droub.sav"); }
+void ADroubGameMode::SmokeTest()
+{
+	// The build runs this in the packaged game: start the engine, drive, get out, get back in, report and quit.
+	++SmokeFrame;
+	if (SmokeFrame == 60) { Profile.warned = true; PlayMode(false); if (!Player->Sim->engineOn) { Player->Sim->toggleIgnition(); } }
+	const Vec3 Bay = GarageBay();
+	if (SmokeFrame > 120 && SmokeFrame < 400) { SmokeMoved = FMath::Max(SmokeMoved, len2(Player->Sim->pos - Bay)); }
+	if (SmokeFrame == 500) { LeaveCar(); bSmokeWalked = OnFoot(); }
+	if (SmokeFrame == 560) { EnterCar(); }
+	if (SmokeFrame < 620) { return; }
+	const bool bGround = Player->Sim->pos.z > -1 && Player->Sim->pos.z < 3;
+	const bool bOk = SmokeMoved > 3 && bSmokeWalked && !OnFoot() && bGround;
+	FFileHelper::SaveStringToFile(FString(bOk ? TEXT("PASS") : TEXT("FAIL")) + FString::Printf(TEXT(" moved %.1f m, walked %d, height %.2f, %.0f fps"), SmokeMoved, bSmokeWalked ? 1 : 0, Player->Sim->pos.z, Fps), *SmokeFile, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	SmokeFile = FString();
+	UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+}
+
+FString ADroubGameMode::SavePath() const { return FPaths::ProjectSavedDir() / TEXT("SaveGames/Droub-0.1.4.sav"); }
 
 void ADroubGameMode::SaveGame()
 {
 	if (!Player || !Player->Sim) { return; }
+	if (!SmokeFile.IsEmpty()) { return; }
 	SaveTimer = 0;
 	Profile.minutes = Clock.minutes;
 	Profile.weather = Weather.target;
@@ -556,7 +580,7 @@ void ADroubGameMode::SaveGame()
 	Profile.onFoot = OnFoot();
 	Profile.foot = PlayerPos();
 	Profile.footYaw = PlayerYaw();
-	// New file first, previous save kept as .bak. The first save after an upgrade also keeps the old one as .v2.
+	// New file first, previous save kept as .bak. Saves from other versions have other names and are never touched.
 	const FString Path = SavePath();
 	const FString Text = UTF8_TO_TCHAR(Profile.toText().c_str());
 	if (!FFileHelper::SaveStringToFile(Text, *(Path + TEXT(".new")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) { return; }
@@ -565,7 +589,6 @@ void ADroubGameMode::SaveGame()
 	droub::Profile Probe;
 	if (FFileHelper::LoadFileToString(Old, *Path) && Probe.fromText(TCHAR_TO_UTF8(*Old)))
 	{
-		if (!Old.StartsWith(TEXT("DROUB3"))) { Files.Copy(*(Path + TEXT(".v2")), *Path); }
 		Files.Move(*(Path + TEXT(".bak")), *Path);
 	}
 	Files.Move(*Path, *(Path + TEXT(".new")));

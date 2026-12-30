@@ -15,12 +15,11 @@ Status words: **tested** = automated tests outside Unreal; **unverified** = writ
 ## Changed
 - Algiers (16) is the only playable wilaya. Bouira is archived in `Data/archive` and `Source/Core/Archive`
 - Graphics presets use the names from the 0.1.4 brief
-- Saves are version 3. The first save keeps the old file as `droub.sav.v2`
+- New independent save, `Droub-0.1.4.sav`. Saves from older versions are ignored and left untouched
 
 ## Fixed
 - Rivals braked for a corner that did not exist at the end of a course
 
 ## Not in this build yet
 - The Bouira race and the other legacy events have no place in Algiers yet; their data is kept
-- Saves from the published Godot versions (0.1.1, 0.1.2) cannot be imported yet
 - Everything in the brief that is not listed above

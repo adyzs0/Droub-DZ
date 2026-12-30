@@ -121,15 +121,14 @@ int main() {
     for (int k = 0; k < 2; ++k) { p.bread.accept(); p.bread.collect(p.hands); p.bread.load(p.hands, p.boot); p.bread.step(k ? 90 : 10, 1000, 0, 0); p.bread.unload(p.hands, p.boot); CHECK(p.bread.deliver(p.hands, p.wallet)); CHECK(p.bread.bill.late == (k == 1)); } CHECK(p.wallet.receipts.size() == 2);
     p.hands.add("water", 5); p.bread.accept(); CHECK(!p.bread.collect(p.hands)); }          // full hands
 
-  // ---- Saves: versions 1 and 2 move over once, damage falls back, unknown keys survive
-  { const std::string f = "algiers.tmp"; const auto wipe = [&] { for (const char* e : {"", ".new", ".bak", ".v2"}) std::remove((f + e).c_str()); }; wipe();
-    const auto v2 = [](const std::string& body) { return "DROUB2 " + std::to_string(legacy::checksum(body)) + "\n" + body; };
-    { std::ofstream o(f); o << "F03 rain 750 1234\n"; } Profile p; CHECK(loadProfile(p, f)); CHECK(p.car == "DZ16" && p.wallet.balance() == 7500 && p.minutes == 1234 && p.garage.size() == 3 && !p.hasPosition);
-    CHECK(saveProfile(p, f)); std::string kept; CHECK(readFile(f + ".v2", kept) && kept == "F03 rain 750 1234\n"); Profile q; CHECK(loadProfile(q, f) && loadProfile(q, f)); CHECK(q.wallet.balance() == 7500 && q.toText() == p.toText()); wipe();
-    { std::ofstream o(f); o << v2("car=F06\nweather=clear\ncredits=2100\nreputation=30\nminutes=600\ncoupe=4\npos=430 190 0 1\nwon.BR01=1\nwon.BR03=1\nsetup.F01.engine=2\nsetup.F06.paint=1\nrecord.BR01=81.25\nfuture.key=a b\n"); }
-    Profile m; CHECK(loadProfile(m, f)); CHECK(m.car == "DZ01" && m.garage["DZ01"].restored == 4 && m.owns("DZ07") && m.owns("DZ20") && !m.owns("DZ06") && m.garage.size() == 6); CHECK(m.wallet.balance() == 21000 + 5000 && !m.hasPosition); CHECK(m.dormant["old.record.BR01"] == "81.25" && m.dormant["old.future.key"] == "a b");
-    CHECK(saveProfile(m, f)); m.wallet.apply("x", 10); m.hasPosition = m.onFoot = true; m.pos = {1.5, -2.25, 0.5}; m.foot = {3, 4, 0}; m.walkCamera = 1; CHECK(saveProfile(m, f)); Profile r; CHECK(loadProfile(r, f)); CHECK(r.toText() == m.toText() && r.onFoot && r.foot.y == 4 && r.walkCamera == 1);
-    { std::ofstream o(f, std::ios::trunc); o << "DROUB3 1\ncar=D"; } Profile z; CHECK(loadProfile(z, f) && z.wallet.balance() == 26000); wipe(); Profile n; CHECK(!loadProfile(n, f)); }
+  // ---- Saves: fresh format, other versions refused, damage falls back
+  { const std::string f = "algiers.tmp"; const auto wipe = [&] { for (const char* e : {"", ".new", ".bak"}) std::remove((f + e).c_str()); }; wipe();
+    Profile p; CHECK(!loadProfile(p, f)); const std::string body = "car=F06\ncredits=2100\n";
+    for (const std::string& t : {std::string("F03 rain 750 1234\n"), "DROUB2 " + std::to_string(checksum(body)) + "\n" + body, "DROUB3 " + std::to_string(checksum(body)) + "\n" + body, std::string()}) { CHECK(!p.fromText(t)); }
+    CHECK(p.garage.size() == 1 && p.car == "DZ03" && p.wallet.balance() == 0);
+    p.wallet.apply("x", 10); p.hasPosition = p.onFoot = true; p.pos = {1.5, -2.25, 0.5}; p.foot = {3, 4, 0}; p.walkCamera = 1; CHECK(saveProfile(p, f)); p.wallet.apply("y", 5); CHECK(saveProfile(p, f));
+    Profile r; CHECK(loadProfile(r, f)); CHECK(r.toText() == p.toText() && r.onFoot && r.foot.y == 4 && r.walkCamera == 1);
+    { std::ofstream o(f, std::ios::trunc); o << kSaveMark << " 1\ncar=D"; } Profile z; CHECK(loadProfile(z, f) && z.wallet.balance() == 10); wipe(); }
 
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   if (!gFails) std::puts("All Algiers tests passed");

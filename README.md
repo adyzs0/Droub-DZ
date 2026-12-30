@@ -40,7 +40,7 @@ A ZQSD layout is in the settings: Z and Q drive, W signals left, A shifts down. 
 1. Install Unreal Engine 5.8 and Visual Studio with the *Game development with C++* workload.
 2. Clone this repository with Git LFS installed.
 3. Run `Tools\build_windows.bat "C:\Program Files\Epic Games\UE_5.8"`.
-4. Play `Build\Windows\Droub.exe`.
+4. Play `Build\Windows\Droub-DZ-0.1.4.exe`.
 
 Tests without Unreal (Linux or WSL, needs g++ and Python 3): `Tools/run_tests.sh`
 

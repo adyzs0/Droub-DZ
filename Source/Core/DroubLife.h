@@ -167,15 +167,11 @@ class BreadRun {
 struct OwnedCar { std::string vehicleId; double km = 0, fuel = 0.6, damage = 0; int restored = 0; int paint = 0; };
 enum class CarDeal { Done, AlreadyOwned, NotOwned, NoMoney, LastCar, NotConfirmed, InUse };
 
-namespace legacy {
-// Saves from 0.1.0: version 1 "car weather credits minutes", version 2 "DROUB2 checksum" with key=value lines.
-struct Old {
-  std::string car = "F01"; int credits = 0; double minutes = 18 * 60;
-  int coupe = 0; std::set<std::string> won, views; std::map<std::string, std::string> setup; std::map<std::string, std::string> all;
-};
+// ---- Save text: a mark, a checksum, then key=value lines.
+inline constexpr const char* kSaveMark = "DROUB-0.1.4";
 inline uint32_t checksum(const std::string& s) { uint32_t h = 2166136261u; for (unsigned char ch : s) { h ^= ch; h *= 16777619u; } return h; }
-inline bool readLines(const std::string& text, const char* mark, std::map<std::string, std::string>& out) {
-  const std::string m = std::string(mark) + " ";
+inline bool readLines(const std::string& text, std::map<std::string, std::string>& out) {
+  const std::string m = std::string(kSaveMark) + " ";
   const size_t nl = text.find('\n');
   if (text.rfind(m, 0) != 0 || nl == std::string::npos) return false;
   const std::string body = text.substr(nl + 1);
@@ -184,36 +180,6 @@ inline bool readLines(const std::string& text, const char* mark, std::map<std::s
   for (std::string l; std::getline(lines, l);) { const size_t eq = l.find('='); if (eq != std::string::npos) out[l.substr(0, eq)] = l.substr(eq + 1); }
   return true;
 }
-inline bool read(const std::string& text, Old& o) {
-  Old p;
-  if (text.rfind("DROUB", 0) != 0) {
-    std::istringstream f(text); std::string weather; int m = 0;
-    if (!(f >> p.car >> weather >> p.credits >> m) || p.car.size() != 3 || (p.car[0] != 'F' && p.car[0] != 'P')) return false;
-    p.minutes = m; o = p; return true;
-  }
-  if (!readLines(text, "DROUB2", p.all)) return false;
-  for (const auto& e : p.all) {
-    const std::string &k = e.first, &v = e.second;
-    if (k == "car") p.car = v; else if (k == "credits") p.credits = std::atoi(v.c_str()); else if (k == "minutes") p.minutes = std::strtod(v.c_str(), nullptr);
-    else if (k == "coupe") p.coupe = std::atoi(v.c_str());
-    else if (k.rfind("won.", 0) == 0) p.won.insert(k.substr(4)); else if (k.rfind("view.", 0) == 0) p.views.insert(k.substr(5));
-    else if (k.rfind("setup.", 0) == 0) p.setup[k.substr(6)] = v;
-  }
-  o = p; return true;
-}
-// Old free cars and the new car with the closest character.
-struct Map { const char* from; const char* to; };
-inline constexpr Map kCars[] = {{"F01", "DZ03"}, {"F02", "DZ02"}, {"F03", "DZ16"}, {"F04", "DZ07"}, {"F05", "DZ06"}, {"F06", "DZ01"}, {"F07", "DZ19"}, {"F08", "DZ20"}, {"F09", "DZ18"}, {"F10", "DZ08"}};
-inline std::set<std::string> owned(const Old& o) {
-  std::set<std::string> s = {"F01", "F02", "F03"};
-  const char* won[] = {"BR01", "F04", "BR05", "F05", "BR02", "F07", "BR03", "F08", "BR04", "F09"};
-  for (int i = 0; i < 10; i += 2) if (o.won.count(won[i])) s.insert(won[i + 1]);
-  if (o.coupe >= 4) s.insert("F06");
-  if (o.views.size() >= 3) s.insert("F10");
-  return s;
-}
-inline constexpr int kDinarsPerCredit = 10, kDinarsPerOldPart = 2500;
-}  // namespace legacy
 
 struct Profile {
   Wallet wallet;
@@ -228,7 +194,7 @@ struct Profile {
   Shop bakery = newBakery();
   BreadRun bread;
   int sales = 0;
-  std::map<std::string, std::string> dormant;             // retired regions and keys from newer versions
+  std::map<std::string, std::string> dormant;             // story facts and unknown keys
 
   Profile() { garage["DZ03"] = {"P-DZ03", 86000, 0.6, 0, 0, 0}; plates.plateFor("P-DZ03", 2003); }
   bool owns(const std::string& id) const { return garage.count(id) > 0; }
@@ -274,16 +240,11 @@ struct Profile {
     for (const auto& e : bakery.stock) o << "bakery." << e.first << '=' << e.second << '\n';
     for (const auto& e : dormant) o << e.first << '=' << e.second << '\n';
     const std::string body = o.str();
-    return "DROUB3 " + std::to_string(legacy::checksum(body)) + "\n" + body;
+    return std::string(kSaveMark) + " " + std::to_string(checksum(body)) + "\n" + body;
   }
   bool fromText(const std::string& text) {
     std::map<std::string, std::string> kv;
-    if (!legacy::readLines(text, "DROUB3", kv)) {
-      legacy::Old old;
-      if (!legacy::read(text, old)) return false;
-      *this = fromOld(old);
-      return true;
-    }
+    if (!readLines(text, kv)) return false;               // damaged, or from another version
     Profile p; p.garage.clear(); p.plates = {}; p.bakery.stock.clear();
     for (const auto& e : kv) {
       const std::string &k = e.first, &v = e.second; const double n = std::strtod(v.c_str(), nullptr); const int i = static_cast<int>(n);
@@ -304,23 +265,6 @@ struct Profile {
     *this = p;
     return true;
   }
-  // Old progress moves once: cars by role, credits and unusable parts as dinars, regions kept asleep under "old.".
-  static Profile fromOld(const legacy::Old& o) {
-    Profile p;
-    const std::set<std::string> had = legacy::owned(o);
-    for (const legacy::Map& m : legacy::kCars) if (had.count(m.from) && !p.owns(m.to)) {
-      const VehicleSpec* v = findVehicle(m.to);
-      OwnedCar c; c.vehicleId = "P-" + std::string(m.to); c.km = 60000; if (std::string(m.to) == "DZ01") { c.vehicleId = "W-DZ01"; c.restored = 4; }
-      p.plates.plateFor(c.vehicleId, v->year); p.garage[m.to] = c;
-    }
-    for (const legacy::Map& m : legacy::kCars) if (o.car == m.from && p.owns(m.to)) p.car = m.to;
-    p.wallet.apply("old.credits", o.credits * legacy::kDinarsPerCredit);
-    if (!o.setup.empty()) p.wallet.apply("old.parts", static_cast<int>(o.setup.size()) * legacy::kDinarsPerOldPart);
-    p.minutes = o.minutes;
-    for (const auto& e : o.all) p.dormant["old." + e.first] = e.second;
-    p.dormant["old.car"] = o.car;
-    return p;                                              // no position: the car starts in the Algiers garage
-  }
 };
 
 inline bool readFile(const std::string& path, std::string& out) {
@@ -329,12 +273,11 @@ inline bool readFile(const std::string& path, std::string& out) {
   std::ostringstream s; s << f.rdbuf(); out = s.str();
   return true;
 }
-// Writes a new file, keeps the previous one as .bak, then swaps. The first save after an upgrade also keeps the old file as .v2.
+// Writes a new file, keeps the previous one as .bak, then swaps.
 inline bool saveProfile(const Profile& p, const std::string& path) {
   { std::ofstream f(path + ".new", std::ios::binary | std::ios::trunc); f << p.toText(); if (!f.flush()) return false; }
   std::string old; Profile probe;
   if (readFile(path, old) && probe.fromText(old)) {
-    if (old.rfind("DROUB3", 0) != 0) { std::ofstream k(path + ".v2", std::ios::binary | std::ios::trunc); k << old; }
     std::remove((path + ".bak").c_str()); std::rename(path.c_str(), (path + ".bak").c_str());
   } else std::remove(path.c_str());
   return std::rename((path + ".new").c_str(), path.c_str()) == 0;

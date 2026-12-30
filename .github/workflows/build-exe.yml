@@ -1,4 +1,4 @@
-# Packages Droub.exe and publishes it as a GitHub release.
+# Packages and launches Droub-DZ-0.1.4.exe, then publishes it as a GitHub release.
 # Needs a Windows PC with Unreal Engine and Visual Studio, registered as a self-hosted runner with the label "unreal".
 name: Build EXE
 on:
@@ -29,7 +29,16 @@ jobs:
           if (Test-Path Build\Windows) { Remove-Item Build\Windows -Recurse -Force }
           & .\Tools\build_windows.bat "$env:ENGINE"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Test-Path Build\Windows\Droub.exe)) { Write-Error 'Droub.exe was not produced'; exit 1 }
+          if (-not (Test-Path Build\Windows\Droub-DZ-0.1.4.exe)) { Write-Error 'Droub-DZ-0.1.4.exe was not produced'; exit 1 }
+      - name: Launch the packaged game and drive it
+        run: |
+          $report = "$env:RUNNER_TEMP\smoke.txt"
+          if (Test-Path $report) { Remove-Item $report }
+          Start-Process Build\Windows\Droub-DZ-0.1.4.exe -ArgumentList "-DroubSmoke=$report -windowed -resx=1280 -resy=720 -unattended"
+          for ($i = 0; $i -lt 150 -and -not (Test-Path $report); $i++) { Start-Sleep 2 }
+          if (-not (Test-Path $report)) { Get-Process Droub* | Stop-Process -Force; Write-Error 'The game did not start'; exit 1 }
+          $line = Get-Content $report; Write-Host $line
+          if (-not $line.StartsWith('PASS')) { exit 1 }
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,7 +53,7 @@ jobs:
           tar -a -c -f $zip -C Build\Windows .
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $head = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
-          $body = @{ tag_name = "v$version-build$env:RUN"; target_commitish = $env:SHA; name = "Droub DZ $version (build $env:RUN)"; body = 'Unzip and run Droub.exe'; prerelease = $true } | ConvertTo-Json
+          $body = @{ tag_name = "v$version-build$env:RUN"; target_commitish = $env:SHA; name = "Droub DZ $version (build $env:RUN)"; body = 'Unzip and run Droub-DZ-0.1.4.exe'; prerelease = $true } | ConvertTo-Json
           $rel = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:REPO/releases" -Headers $head -Body $body -ContentType 'application/json'
           $url = $rel.upload_url -replace '\{.*\}', "?name=$(Split-Path $zip -Leaf)"
           Invoke-RestMethod -Method Post -Uri $url -Headers $head -InFile $zip -ContentType 'application/zip' -TimeoutSec 3600 | Out-Null

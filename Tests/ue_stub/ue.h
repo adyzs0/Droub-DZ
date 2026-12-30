@@ -34,7 +34,7 @@ template <class T> struct TArray {
   template <class F> void Sort(const F& f) { (void)f(v[0], v[0]); }
 };
 struct FString {
-  FString() {} FString(const TCHAR*) {} bool StartsWith(const TCHAR*) const { return true; }
+  FString() {} FString(const TCHAR*) {} bool IsEmpty() const { return true; }
   template <int N, class... A> static FString Printf(const TCHAR (&)[N], A...) { static_assert((... && (std::is_arithmetic_v<A> || std::is_same_v<A, const TCHAR*> || std::is_same_v<A, TCHAR*>)), "bad Printf argument"); return {}; }
   static FString FromInt(int32) { return {}; } const TCHAR* operator*() const { return u""; }
   FString& operator+=(const FString&) { return *this; }
@@ -129,6 +129,7 @@ struct ACharacter : APawn { UCapsuleComponent* GetCapsuleComponent() const { ret
 struct FKey {}; struct EKeys { static const FKey PageDown, Delete, Home, End, MiddleMouseButton, MouseScrollUp, MouseScrollDown, V, Z, G, H, LeftAlt, LeftControl, Gamepad_RightX, Gamepad_RightY, Gamepad_LeftY, Gamepad_LeftThumbstick, Gamepad_FaceButton_Top, Gamepad_DPad_Down, Escape, P, M, D, A, W, S, Right, Left, Up, Down, SpaceBar, LeftShift, I, L, B, C, T, F, Q, R, X, E, Gamepad_Special_Right, Gamepad_Special_Left, Gamepad_LeftX, Gamepad_RightTriggerAxis, Gamepad_LeftTriggerAxis, Gamepad_FaceButton_Right, Gamepad_FaceButton_Bottom, Gamepad_FaceButton_Left, Gamepad_DPad_Up, Gamepad_DPad_Right, Gamepad_DPad_Left, Gamepad_RightThumbstick, Gamepad_RightShoulder, Gamepad_LeftShoulder; };
 struct FInputModeGameOnly {}; struct FInputModeGameAndUI { FInputModeGameAndUI& SetHideCursorDuringCapture(bool) { return *this; } };
 struct APlayerController : AActor { void Possess(APawn*) {} void SetShowMouseCursor(bool) {} template <class T> void SetInputMode(const T&) {} bool WasInputKeyJustPressed(FKey) const { return false; } bool WasInputKeyJustReleased(FKey) const { return false; } void GetInputMouseDelta(float&, float&) const {} bool IsInputKeyDown(FKey) const { return false; } float GetInputAnalogKeyState(FKey) const { return 0; } };
+struct FCommandLine { static const TCHAR* Get() { return u""; } }; struct FParse { static bool Value(const TCHAR*, const TCHAR*, FString&) { return false; } };
 struct FFileHelper { enum class EEncodingOptions { ForceUTF8WithoutBOM }; static bool SaveStringToFile(const FString&, const TCHAR*, EEncodingOptions) { return true; } static bool LoadFileToString(FString&, const TCHAR*) { return true; } };
 struct IFileManager { static IFileManager& Get(); bool Move(const TCHAR*, const TCHAR*) { return true; } uint32 Copy(const TCHAR*, const TCHAR*) { return 0; } }; struct FPaths { static FString ProjectSavedDir() { return {}; } };
 namespace EWindowMode { enum Type { Fullscreen, WindowedFullscreen }; }

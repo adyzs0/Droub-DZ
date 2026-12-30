@@ -84,6 +84,7 @@ private:
 	void GuideJob();
 	void SaveGame();
 	void LoadGame();
+	void SmokeTest();
 	FString SavePath() const;
 
 	UPROPERTY() TObjectPtr<ADroubWorldActor> World;
@@ -91,5 +92,8 @@ private:
 	droub::Inputs PlayerInput;
 	float ShutterOpen = 0, DoorOpen = 0, SaveTimer = 0, FpsTimer = 0;
 	int32 FpsFrames = 0, BasketNumber = 0;
-	bool bHighBeam = false, bLookBack = false;
+	bool bHighBeam = false, bSmokeWalked = false;
+	FString SmokeFile;
+	int32 SmokeFrame = 0;
+	double SmokeMoved = 0;
 };
