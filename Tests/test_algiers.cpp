@@ -124,7 +124,7 @@ int main() {
   // ---- Saves: fresh format, other versions refused, damage falls back
   { const std::string f = "algiers.tmp"; const auto wipe = [&] { for (const char* e : {"", ".new", ".bak"}) std::remove((f + e).c_str()); }; wipe();
     Profile p; CHECK(!loadProfile(p, f)); const std::string body = "car=F06\ncredits=2100\n";
-    for (const std::string& t : {std::string("F03 rain 750 1234\n"), "DROUB2 " + std::to_string(checksum(body)) + "\n" + body, "DROUB3 " + std::to_string(checksum(body)) + "\n" + body, std::string()}) { CHECK(!p.fromText(t)); }
+    for (const std::string& bad : {std::string("F03 rain 750 1234\n"), "DROUB2 " + std::to_string(checksum(body)) + "\n" + body, "DROUB3 " + std::to_string(checksum(body)) + "\n" + body, std::string()}) { CHECK(!p.fromText(bad)); }
     CHECK(p.garage.size() == 1 && p.car == "DZ03" && p.wallet.balance() == 0);
     p.wallet.apply("x", 10); p.hasPosition = p.onFoot = true; p.pos = {1.5, -2.25, 0.5}; p.foot = {3, 4, 0}; p.walkCamera = 1; CHECK(saveProfile(p, f)); p.wallet.apply("y", 5); CHECK(saveProfile(p, f));
     Profile r; CHECK(loadProfile(r, f)); CHECK(r.toText() == p.toText() && r.onFoot && r.foot.y == 4 && r.walkCamera == 1);
